@@ -1,0 +1,653 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import bcrypt from "bcryptjs";
+import { env } from "@/config/env";
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_COUPONS,
+  DEFAULT_ORDERS,
+  DEFAULT_PRODUCTS,
+  DEFAULT_STORE_SETTINGS,
+} from "@/config/store.defaults";
+import { BadRequestError, ConflictError, NotFoundError } from "@/lib/http/errors";
+import type {
+  AdminUserRecord,
+  CategoryDTO,
+  CouponDTO,
+  OrderDTO,
+  OrderQueryParams,
+  OrderStatusType,
+  ProductDTO,
+  ProductQueryParams,
+  StoreSettingsDTO,
+} from "@/types/store";
+import type {
+  CreateCouponData,
+  CreateOrderRecordInput,
+  CreateProductData,
+  PaginatedResult,
+  StoreRepository,
+  UpdateCouponData,
+  UpdateProductData,
+} from "./store.repository";
+
+interface DemoDatabaseState {
+  settings: StoreSettingsDTO;
+  categories: CategoryDTO[];
+  products: ProductDTO[];
+  coupons: CouponDTO[];
+  orders: OrderDTO[];
+  admins: AdminUserRecord[];
+}
+
+const DEMO_DB_PATH = path.join(process.cwd(), "data", "demo-db.json");
+
+const globalForDemoDb = globalThis as unknown as {
+  demoDbMemory?: DemoDatabaseState;
+  demoWriteChain?: Promise<void>;
+};
+
+function createInitialState(): DemoDatabaseState {
+  return {
+    settings: structuredClone(DEFAULT_STORE_SETTINGS),
+    categories: structuredClone(DEFAULT_CATEGORIES),
+    products: structuredClone(DEFAULT_PRODUCTS),
+    coupons: structuredClone(DEFAULT_COUPONS),
+    orders: structuredClone(DEFAULT_ORDERS),
+    admins: [
+      {
+        id: "admin-default",
+        email: env.adminEmail.toLowerCase(),
+        name: "Sidr Atelier Owner",
+        passwordHash: bcrypt.hashSync(env.adminPassword, 10),
+        role: "owner",
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+function loadState(): DemoDatabaseState {
+  if (globalForDemoDb.demoDbMemory) {
+    return globalForDemoDb.demoDbMemory;
+  }
+
+  try {
+    if (fs.existsSync(DEMO_DB_PATH)) {
+      const raw = fs.readFileSync(DEMO_DB_PATH, "utf8");
+      const parsed = JSON.parse(raw) as DemoDatabaseState;
+      globalForDemoDb.demoDbMemory = parsed;
+      return parsed;
+    }
+  } catch {
+    // Fallback to fresh initial state
+  }
+
+  const initial = createInitialState();
+  globalForDemoDb.demoDbMemory = initial;
+  persistStateSync(initial);
+  return initial;
+}
+
+function persistStateSync(state: DemoDatabaseState): void {
+  globalForDemoDb.demoDbMemory = state;
+  try {
+    const dir = path.dirname(DEMO_DB_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(DEMO_DB_PATH, JSON.stringify(state, null, 2), "utf8");
+  } catch {
+    // Read-only filesystem (e.g. serverless runtime): memory cache remains active
+  }
+}
+
+async function withSerializedWrite<T>(
+  mutator: (state: DemoDatabaseState) => T | Promise<T>
+): Promise<T> {
+  const prev = globalForDemoDb.demoWriteChain ?? Promise.resolve();
+  let result!: T;
+
+  const next = prev.then(async () => {
+    const state = loadState();
+    result = await mutator(state);
+    persistStateSync(state);
+  });
+
+  globalForDemoDb.demoWriteChain = next.catch(() => {});
+  await next;
+  return result;
+}
+
+function getMinPrice(product: ProductDTO): number {
+  if (!product.variants.length) return 0;
+  return Math.min(...product.variants.map((v) => v.price));
+}
+
+function collectProductNotes(product: ProductDTO): string[] {
+  const attrs = product.attributes;
+  const arrays = [
+    attrs.topNotesEn,
+    attrs.heartNotesEn,
+    attrs.baseNotesEn,
+    attrs.topNotesAr,
+    attrs.heartNotesAr,
+    attrs.baseNotesAr,
+  ];
+  return arrays
+    .flatMap((arr) => (Array.isArray(arr) ? arr : []))
+    .map((n) => String(n).toLowerCase());
+}
+
+export class DemoStoreRepository implements StoreRepository {
+  async getSettings(): Promise<StoreSettingsDTO> {
+    return structuredClone(loadState().settings);
+  }
+
+  async updateSettings(
+    data: Partial<StoreSettingsDTO>
+  ): Promise<StoreSettingsDTO> {
+    return withSerializedWrite((state) => {
+      state.settings = {
+        ...state.settings,
+        ...data,
+        themeTokens: data.themeTokens
+          ? { ...state.settings.themeTokens, ...data.themeTokens }
+          : state.settings.themeTokens,
+        currencyRates: data.currencyRates
+          ? { ...state.settings.currencyRates, ...data.currencyRates }
+          : state.settings.currencyRates,
+        shippingFees: data.shippingFees
+          ? { ...state.settings.shippingFees, ...data.shippingFees }
+          : state.settings.shippingFees,
+        updatedAt: new Date().toISOString(),
+      };
+      return structuredClone(state.settings);
+    });
+  }
+
+  async listCategories(): Promise<CategoryDTO[]> {
+    const state = loadState();
+    return structuredClone(
+      [...state.categories].sort((a, b) => a.sortOrder - b.sortOrder)
+    );
+  }
+
+  async listProducts(
+    params: ProductQueryParams
+  ): Promise<PaginatedResult<ProductDTO>> {
+    const state = loadState();
+    let list = state.products.filter((p) =>
+      params.includeInactive ? true : p.isActive
+    );
+
+    if (params.category && params.category !== "all") {
+      const cat = params.category.toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.categoryId === params.category ||
+          p.categorySlug?.toLowerCase() === cat
+      );
+    }
+
+    if (params.audience) {
+      list = list.filter((p) => p.audience === params.audience);
+    }
+
+    if (params.featured !== undefined) {
+      list = list.filter((p) => p.isFeatured === params.featured);
+    }
+
+    if (params.note) {
+      const targetNote = params.note.toLowerCase();
+      list = list.filter((p) =>
+        collectProductNotes(p).some((n) => n.includes(targetNote))
+      );
+    }
+
+    if (params.minPrice !== undefined) {
+      list = list.filter((p) => getMinPrice(p) >= params.minPrice!);
+    }
+
+    if (params.maxPrice !== undefined) {
+      list = list.filter((p) => getMinPrice(p) <= params.maxPrice!);
+    }
+
+    if (params.search) {
+      const q = params.search.toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.nameEn.toLowerCase().includes(q) ||
+          p.nameAr.toLowerCase().includes(q) ||
+          p.subtitleEn.toLowerCase().includes(q) ||
+          p.subtitleAr.toLowerCase().includes(q) ||
+          collectProductNotes(p).some((n) => n.includes(q))
+      );
+    }
+
+    switch (params.sort) {
+      case "price-asc":
+        list = [...list].sort((a, b) => getMinPrice(a) - getMinPrice(b));
+        break;
+      case "price-desc":
+        list = [...list].sort((a, b) => getMinPrice(b) - getMinPrice(a));
+        break;
+      case "newest":
+        list = [...list].sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        break;
+      case "best-sellers":
+        list = [...list].sort((a, b) => {
+          const aScore = a.badge === "Best Seller" ? 1 : 0;
+          const bScore = b.badge === "Best Seller" ? 1 : 0;
+          return bScore - aScore;
+        });
+        break;
+      case "featured":
+      default:
+        list = [...list].sort(
+          (a, b) => Number(b.isFeatured) - Number(a.isFeatured)
+        );
+        break;
+    }
+
+    const page = params.page ?? 1;
+    const limit = params.limit ?? 20;
+    const total = list.length;
+    const start = (page - 1) * limit;
+    const items = structuredClone(list.slice(start, start + limit));
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async getProductBySlug(slug: string): Promise<ProductDTO | null> {
+    const state = loadState();
+    const product = state.products.find((p) => p.slug === slug && p.isActive);
+    return product ? structuredClone(product) : null;
+  }
+
+  async getProductById(id: string): Promise<ProductDTO | null> {
+    const state = loadState();
+    const product = state.products.find((p) => p.id === id);
+    return product ? structuredClone(product) : null;
+  }
+
+  async createProduct(data: CreateProductData): Promise<ProductDTO> {
+    return withSerializedWrite((state) => {
+      if (state.products.some((p) => p.slug === data.slug)) {
+        throw new ConflictError(`Product slug "${data.slug}" already exists`);
+      }
+
+      const category = state.categories.find((c) => c.id === data.categoryId);
+      if (!category) {
+        throw new BadRequestError("Selected category does not exist");
+      }
+
+      const productId = `prod-${crypto.randomUUID().slice(0, 8)}`;
+      const now = new Date().toISOString();
+
+      const existingSkus = new Set(
+        state.products.flatMap((p) => p.variants.map((v) => v.sku))
+      );
+      for (const v of data.variants) {
+        if (existingSkus.has(v.sku)) {
+          throw new ConflictError(`Variant SKU "${v.sku}" already exists`);
+        }
+      }
+
+      const product: ProductDTO = {
+        id: productId,
+        categoryId: category.id,
+        categorySlug: category.slug,
+        categoryNameAr: category.nameAr,
+        categoryNameEn: category.nameEn,
+        slug: data.slug,
+        nameAr: data.nameAr,
+        nameEn: data.nameEn,
+        subtitleAr: data.subtitleAr,
+        subtitleEn: data.subtitleEn,
+        descriptionAr: data.descriptionAr,
+        descriptionEn: data.descriptionEn,
+        concentration: data.concentration,
+        badge: data.badge ?? null,
+        audience: data.audience,
+        attributes: data.attributes,
+        images: data.images,
+        isFeatured: data.isFeatured,
+        isActive: data.isActive,
+        createdAt: now,
+        updatedAt: now,
+        variants: data.variants.map((v, idx) => ({
+          id: `var-${crypto.randomUUID().slice(0, 8)}`,
+          productId,
+          label: v.label,
+          sku: v.sku,
+          price: v.price,
+          compareAtPrice: v.compareAtPrice ?? null,
+          stockQty: v.stockQty,
+          sortOrder: v.sortOrder ?? idx + 1,
+        })),
+      };
+
+      state.products.unshift(product);
+      return structuredClone(product);
+    });
+  }
+
+  async updateProduct(
+    id: string,
+    data: UpdateProductData
+  ): Promise<ProductDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.products.findIndex((p) => p.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Product not found");
+      }
+
+      const current = state.products[idx];
+      if (data.slug && data.slug !== current.slug) {
+        if (state.products.some((p) => p.slug === data.slug && p.id !== id)) {
+          throw new ConflictError(`Product slug "${data.slug}" already exists`);
+        }
+      }
+
+      let categoryMeta = {
+        categoryId: current.categoryId,
+        categorySlug: current.categorySlug,
+        categoryNameAr: current.categoryNameAr,
+        categoryNameEn: current.categoryNameEn,
+      };
+      if (data.categoryId) {
+        const category = state.categories.find((c) => c.id === data.categoryId);
+        if (!category) {
+          throw new BadRequestError("Selected category does not exist");
+        }
+        categoryMeta = {
+          categoryId: category.id,
+          categorySlug: category.slug,
+          categoryNameAr: category.nameAr,
+          categoryNameEn: category.nameEn,
+        };
+      }
+
+      const updated: ProductDTO = {
+        ...current,
+        ...data,
+        ...categoryMeta,
+        variants: data.variants
+          ? data.variants.map((v, i) => ({
+              id: `var-${crypto.randomUUID().slice(0, 8)}`,
+              productId: current.id,
+              label: v.label,
+              sku: v.sku,
+              price: v.price,
+              compareAtPrice: v.compareAtPrice ?? null,
+              stockQty: v.stockQty,
+              sortOrder: v.sortOrder ?? i + 1,
+            }))
+          : current.variants,
+        updatedAt: new Date().toISOString(),
+      };
+
+      state.products[idx] = updated;
+      return structuredClone(updated);
+    });
+  }
+
+  async deleteProduct(id: string): Promise<void> {
+    await withSerializedWrite((state) => {
+      const idx = state.products.findIndex((p) => p.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Product not found");
+      }
+      state.products.splice(idx, 1);
+    });
+  }
+
+  async listCoupons(): Promise<CouponDTO[]> {
+    const state = loadState();
+    return structuredClone(
+      [...state.coupons].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+    );
+  }
+
+  async getCouponByCode(code: string): Promise<CouponDTO | null> {
+    const state = loadState();
+    const coupon = state.coupons.find(
+      (c) => c.code.toUpperCase() === code.toUpperCase()
+    );
+    return coupon ? structuredClone(coupon) : null;
+  }
+
+  async createCoupon(data: CreateCouponData): Promise<CouponDTO> {
+    return withSerializedWrite((state) => {
+      const normalizedCode = data.code.toUpperCase();
+      if (state.coupons.some((c) => c.code === normalizedCode)) {
+        throw new ConflictError(`Coupon code "${normalizedCode}" already exists`);
+      }
+
+      const coupon: CouponDTO = {
+        id: `coup-${crypto.randomUUID().slice(0, 8)}`,
+        code: normalizedCode,
+        discountType: data.discountType,
+        discountValue: data.discountValue,
+        minOrderAmount: data.minOrderAmount,
+        maxUses: data.maxUses ?? null,
+        usedCount: 0,
+        expiresAt: data.expiresAt ?? null,
+        isActive: data.isActive,
+        createdAt: new Date().toISOString(),
+      };
+
+      state.coupons.unshift(coupon);
+      return structuredClone(coupon);
+    });
+  }
+
+  async updateCoupon(id: string, data: UpdateCouponData): Promise<CouponDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.coupons.findIndex((c) => c.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Coupon not found");
+      }
+
+      const current = state.coupons[idx];
+      const nextCode = data.code ? data.code.toUpperCase() : current.code;
+      if (
+        nextCode !== current.code &&
+        state.coupons.some((c) => c.code === nextCode && c.id !== id)
+      ) {
+        throw new ConflictError(`Coupon code "${nextCode}" already exists`);
+      }
+
+      const updated: CouponDTO = {
+        ...current,
+        ...data,
+        code: nextCode,
+      };
+      state.coupons[idx] = updated;
+      return structuredClone(updated);
+    });
+  }
+
+  async deleteCoupon(id: string): Promise<void> {
+    await withSerializedWrite((state) => {
+      const idx = state.coupons.findIndex((c) => c.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Coupon not found");
+      }
+      state.coupons.splice(idx, 1);
+    });
+  }
+
+  async createOrderWithStockDecrement(
+    input: CreateOrderRecordInput
+  ): Promise<OrderDTO> {
+    return withSerializedWrite((state) => {
+      // Validate stock availability before mutating
+      for (const item of input.items) {
+        const product = state.products.find((p) => p.id === item.productId);
+        if (!product) {
+          throw new BadRequestError(`Product not found: ${item.productNameSnapshot}`);
+        }
+        const variant = product.variants.find((v) => v.id === item.variantId);
+        if (!variant) {
+          throw new BadRequestError(`Variant not found for ${product.nameEn}`);
+        }
+        if (variant.stockQty < item.quantity) {
+          throw new BadRequestError(
+            `Insufficient stock for ${product.nameEn} (${variant.label}). Available: ${variant.stockQty}`
+          );
+        }
+      }
+
+      // Decrement stock
+      for (const item of input.items) {
+        const product = state.products.find((p) => p.id === item.productId)!;
+        const variant = product.variants.find((v) => v.id === item.variantId)!;
+        variant.stockQty -= item.quantity;
+      }
+
+      // Increment coupon usage if applied
+      if (input.couponCode) {
+        const coupon = state.coupons.find(
+          (c) => c.code.toUpperCase() === input.couponCode!.toUpperCase()
+        );
+        if (coupon) {
+          coupon.usedCount += 1;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
+      const order: OrderDTO = {
+        id: orderId,
+        orderNumber: input.orderNumber,
+        customerName: input.customerName,
+        customerPhone: input.customerPhone,
+        customerEmail: input.customerEmail,
+        country: input.country,
+        city: input.city,
+        address: input.address,
+        notes: input.notes,
+        currency: input.currency,
+        paymentMethod: input.paymentMethod,
+        status: "NEW",
+        subtotal: input.subtotal,
+        shippingFee: input.shippingFee,
+        discountAmount: input.discountAmount,
+        total: input.total,
+        couponCode: input.couponCode,
+        createdAt: now,
+        updatedAt: now,
+        items: input.items.map((item) => ({
+          id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+          orderId,
+          productId: item.productId,
+          variantId: item.variantId,
+          productNameSnapshot: item.productNameSnapshot,
+          variantLabelSnapshot: item.variantLabelSnapshot,
+          imageSnapshot: item.imageSnapshot,
+          unitPrice: item.unitPrice,
+          quantity: item.quantity,
+        })),
+      };
+
+      state.orders.unshift(order);
+      return structuredClone(order);
+    });
+  }
+
+  async listOrders(
+    params: OrderQueryParams
+  ): Promise<PaginatedResult<OrderDTO>> {
+    const state = loadState();
+    let list = [...state.orders];
+
+    if (params.status) {
+      list = list.filter((o) => o.status === params.status);
+    }
+
+    if (params.search) {
+      const q = params.search.toLowerCase();
+      list = list.filter(
+        (o) =>
+          o.orderNumber.toLowerCase().includes(q) ||
+          o.customerName.toLowerCase().includes(q) ||
+          o.customerPhone.toLowerCase().includes(q) ||
+          o.city.toLowerCase().includes(q)
+      );
+    }
+
+    list.sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    const page = params.page ?? 1;
+    const limit = params.limit ?? 25;
+    const total = list.length;
+    const start = (page - 1) * limit;
+
+    return {
+      items: structuredClone(list.slice(start, start + limit)),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async getOrderById(id: string): Promise<OrderDTO | null> {
+    const state = loadState();
+    const order = state.orders.find((o) => o.id === id);
+    return order ? structuredClone(order) : null;
+  }
+
+  async findOrderByNumber(orderNumber: string): Promise<OrderDTO | null> {
+    const state = loadState();
+    const normalized = orderNumber.trim().toUpperCase();
+    const order = state.orders.find(
+      (o) => o.orderNumber.toUpperCase() === normalized
+    );
+    return order ? structuredClone(order) : null;
+  }
+
+  async updateOrderStatus(
+    id: string,
+    status: OrderStatusType
+  ): Promise<OrderDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.orders.findIndex((o) => o.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Order not found");
+      }
+      state.orders[idx] = {
+        ...state.orders[idx],
+        status,
+        updatedAt: new Date().toISOString(),
+      };
+      return structuredClone(state.orders[idx]);
+    });
+  }
+
+  async findAdminByEmail(email: string): Promise<AdminUserRecord | null> {
+    const state = loadState();
+    const admin = state.admins.find(
+      (a) => a.email.toLowerCase() === email.toLowerCase()
+    );
+    return admin ? structuredClone(admin) : null;
+  }
+}

@@ -1,0 +1,221 @@
+export type CurrencyCode = "EGP" | "SAR" | "AED";
+export type Locale = "ar" | "en";
+export type AudienceType = "MEN" | "WOMEN" | "UNISEX";
+export type DiscountType = "PERCENT" | "FIXED";
+export type PaymentMethodType = "COD" | "CARD" | "WHATSAPP";
+export type OrderStatusType =
+  | "NEW"
+  | "PREPARING"
+  | "SHIPPED"
+  | "DELIVERED"
+  | "CANCELLED";
+
+export interface ThemeTokens {
+  background: string;
+  surface: string;
+  primary: string;
+  accent: string;
+  border: string;
+  mutedText: string;
+}
+
+export interface CurrencyRates {
+  EGP: number;
+  SAR: number;
+  AED: number;
+}
+
+export interface ShippingFeesByCountry {
+  EG: number;
+  SA: number;
+  AE: number;
+  KW: number;
+  QA: number;
+  [countryCode: string]: number;
+}
+
+export interface StoreSettingsDTO {
+  id: string;
+  brandNameAr: string;
+  brandNameEn: string;
+  taglineAr: string;
+  taglineEn: string;
+  logoUrl: string | null;
+  themeTokens: ThemeTokens;
+  defaultCurrency: CurrencyCode;
+  currencyRates: CurrencyRates;
+  whatsappNumber: string;
+  shippingFees: ShippingFeesByCountry;
+  freeShippingMin: number;
+  announcementAr: string;
+  announcementEn: string;
+  updatedAt: string;
+}
+
+export interface CategoryDTO {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string | null;
+  descriptionEn: string | null;
+  imageUrl: string | null;
+  sortOrder: number;
+}
+
+export interface FragrancePyramidAttributes {
+  topNotesAr?: string[];
+  topNotesEn?: string[];
+  heartNotesAr?: string[];
+  heartNotesEn?: string[];
+  baseNotesAr?: string[];
+  baseNotesEn?: string[];
+  longevityHours?: number; // e.g. 12
+  longevityLabelAr?: string;
+  longevityLabelEn?: string;
+  sillageScore?: number; // 1-100
+  sillageLabelAr?: string;
+  sillageLabelEn?: string;
+  rating?: number;
+  reviewCount?: number;
+  [key: string]: unknown;
+}
+
+export interface ProductVariantDTO {
+  id: string;
+  productId: string;
+  label: string;
+  sku: string;
+  price: number;
+  compareAtPrice: number | null;
+  stockQty: number;
+  sortOrder: number;
+}
+
+export interface ProductDTO {
+  id: string;
+  categoryId: string;
+  categorySlug?: string;
+  categoryNameAr?: string;
+  categoryNameEn?: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  concentration: string;
+  badge: string | null;
+  audience: AudienceType;
+  attributes: FragrancePyramidAttributes;
+  images: string[];
+  isFeatured: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  variants: ProductVariantDTO[];
+}
+
+export interface CouponDTO {
+  id: string;
+  code: string;
+  discountType: DiscountType;
+  discountValue: number;
+  minOrderAmount: number;
+  maxUses: number | null;
+  usedCount: number;
+  expiresAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface OrderItemDTO {
+  id: string;
+  orderId: string;
+  productId: string | null;
+  variantId: string | null;
+  productNameSnapshot: string;
+  variantLabelSnapshot: string;
+  imageSnapshot: string | null;
+  unitPrice: number;
+  quantity: number;
+}
+
+export interface OrderDTO {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  country: string;
+  city: string;
+  address: string;
+  notes: string | null;
+  currency: CurrencyCode;
+  paymentMethod: PaymentMethodType;
+  status: OrderStatusType;
+  subtotal: number;
+  shippingFee: number;
+  discountAmount: number;
+  total: number;
+  couponCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: OrderItemDTO[];
+}
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  name: string;
+  passwordHash: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface ProductQueryParams {
+  category?: string;
+  audience?: AudienceType;
+  note?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  search?: string;
+  featured?: boolean;
+  includeInactive?: boolean;
+  sort?: "featured" | "best-sellers" | "price-asc" | "price-desc" | "newest";
+  page?: number;
+  limit?: number;
+}
+
+export interface OrderQueryParams {
+  status?: OrderStatusType;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface AnalyticsDTO {
+  totalRevenueEgp: number;
+  totalOrders: number;
+  newOrdersCount: number;
+  averageOrderValueEgp: number;
+  conversionRate: number;
+  lowStockVariants: Array<{
+    productId: string;
+    productNameEn: string;
+    productNameAr: string;
+    variantId: string;
+    label: string;
+    sku: string;
+    stockQty: number;
+  }>;
+  topProducts: Array<{
+    productId: string | null;
+    name: string;
+    unitsSold: number;
+    revenueEgp: number;
+    imageUrl: string | null;
+  }>;
+  recentOrders: OrderDTO[];
+}
