@@ -4,12 +4,14 @@ import type { AnalyticsDTO } from "@/types/store";
 export const analyticsService = {
   async getDashboardOverview(): Promise<AnalyticsDTO> {
     const repo = getStoreRepository();
-    const [ordersResult, productsResult, settings, messages] = await Promise.all([
-      repo.listOrders({ page: 1, limit: 100 }),
-      repo.listProducts({ includeInactive: true, page: 1, limit: 100 }),
-      repo.getSettings(),
-      repo.listContactMessages(),
-    ]);
+    const [ordersResult, productsResult, settings, messages, pendingReviewsCount] =
+      await Promise.all([
+        repo.listOrders({ page: 1, limit: 100 }),
+        repo.listProducts({ includeInactive: true, page: 1, limit: 100 }),
+        repo.getSettings(),
+        repo.listContactMessages(),
+        repo.countPendingReviews(),
+      ]);
 
     const orders = ordersResult.items;
     const products = productsResult.items;
@@ -83,6 +85,7 @@ export const analyticsService = {
       averageOrderValueEgp,
       conversionRate: 4.2,
       unreadMessagesCount,
+      pendingReviewsCount,
       lowStockVariants,
       topProducts,
       recentOrders: orders.slice(0, 8),

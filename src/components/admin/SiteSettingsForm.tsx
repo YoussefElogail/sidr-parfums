@@ -977,6 +977,151 @@ export function SiteSettingsForm({
         </div>
       </Card>
 
+      {/* 6. Buy 2 Get 1 Free Offer */}
+      <Card className="w-full space-y-5 bg-surface-pure p-6">
+        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-gold">
+          {t.admin.sectionOffers}
+        </p>
+
+        <div className="flex items-center justify-between border border-border px-4 py-3">
+          <div>
+            <p className="text-xs font-medium text-ink">
+              {t.admin.enableBuy2Get1}
+            </p>
+            <p className="mt-0.5 text-[11px] text-ink-muted">
+              {t.admin.buy2Get1Hint}
+            </p>
+          </div>
+          <Switch
+            checked={Boolean(siteConfig.buy2Get1Offer?.enabled)}
+            onCheckedChange={(v) =>
+              setSiteConfig({
+                ...siteConfig,
+                buy2Get1Offer: {
+                  enabled: v,
+                  titleAr:
+                    siteConfig.buy2Get1Offer?.titleAr ??
+                    "اشترِ ٢ واحصل على ١ هدية",
+                  titleEn:
+                    siteConfig.buy2Get1Offer?.titleEn ?? "Buy 2 Get 1 Free",
+                  subtitleAr:
+                    siteConfig.buy2Get1Offer?.subtitleAr ??
+                    "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً.",
+                  subtitleEn:
+                    siteConfig.buy2Get1Offer?.subtitleEn ??
+                    "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically.",
+                },
+              })
+            }
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label className="mb-1.5">{t.admin.buy2Get1TitleEn}</Label>
+            <Input
+              value={siteConfig.buy2Get1Offer?.titleEn ?? "Buy 2 Get 1 Free"}
+              onChange={(e) =>
+                setSiteConfig({
+                  ...siteConfig,
+                  buy2Get1Offer: {
+                    enabled: Boolean(siteConfig.buy2Get1Offer?.enabled),
+                    titleAr:
+                      siteConfig.buy2Get1Offer?.titleAr ??
+                      "اشترِ ٢ واحصل على ١ هدية",
+                    titleEn: e.target.value,
+                    subtitleAr:
+                      siteConfig.buy2Get1Offer?.subtitleAr ??
+                      "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً.",
+                    subtitleEn:
+                      siteConfig.buy2Get1Offer?.subtitleEn ??
+                      "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically.",
+                  },
+                })
+              }
+            />
+          </div>
+          <div>
+            <Label className="mb-1.5">{t.admin.buy2Get1TitleAr}</Label>
+            <Input
+              value={
+                siteConfig.buy2Get1Offer?.titleAr ??
+                "اشترِ ٢ واحصل على ١ هدية"
+              }
+              onChange={(e) =>
+                setSiteConfig({
+                  ...siteConfig,
+                  buy2Get1Offer: {
+                    enabled: Boolean(siteConfig.buy2Get1Offer?.enabled),
+                    titleAr: e.target.value,
+                    titleEn:
+                      siteConfig.buy2Get1Offer?.titleEn ?? "Buy 2 Get 1 Free",
+                    subtitleAr:
+                      siteConfig.buy2Get1Offer?.subtitleAr ??
+                      "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً.",
+                    subtitleEn:
+                      siteConfig.buy2Get1Offer?.subtitleEn ??
+                      "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically.",
+                  },
+                })
+              }
+            />
+          </div>
+          <div>
+            <Label className="mb-1.5">{t.admin.buy2Get1SubEn}</Label>
+            <Input
+              value={
+                siteConfig.buy2Get1Offer?.subtitleEn ??
+                "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically."
+              }
+              onChange={(e) =>
+                setSiteConfig({
+                  ...siteConfig,
+                  buy2Get1Offer: {
+                    enabled: Boolean(siteConfig.buy2Get1Offer?.enabled),
+                    titleAr:
+                      siteConfig.buy2Get1Offer?.titleAr ??
+                      "اشترِ ٢ واحصل على ١ هدية",
+                    titleEn:
+                      siteConfig.buy2Get1Offer?.titleEn ?? "Buy 2 Get 1 Free",
+                    subtitleAr:
+                      siteConfig.buy2Get1Offer?.subtitleAr ??
+                      "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً.",
+                    subtitleEn: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+          <div>
+            <Label className="mb-1.5">{t.admin.buy2Get1SubAr}</Label>
+            <Input
+              value={
+                siteConfig.buy2Get1Offer?.subtitleAr ??
+                "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً."
+              }
+              onChange={(e) =>
+                setSiteConfig({
+                  ...siteConfig,
+                  buy2Get1Offer: {
+                    enabled: Boolean(siteConfig.buy2Get1Offer?.enabled),
+                    titleAr:
+                      siteConfig.buy2Get1Offer?.titleAr ??
+                      "اشترِ ٢ واحصل على ١ هدية",
+                    titleEn:
+                      siteConfig.buy2Get1Offer?.titleEn ?? "Buy 2 Get 1 Free",
+                    subtitleAr: e.target.value,
+                    subtitleEn:
+                      siteConfig.buy2Get1Offer?.subtitleEn ??
+                      "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically.",
+                  },
+                })
+              }
+            />
+          </div>
+        </div>
+      </Card>
+
       <Button type="submit" size="lg" disabled={saving}>
         {saving ? t.admin.savingSettings : t.admin.saveSettingsBtn}
       </Button>

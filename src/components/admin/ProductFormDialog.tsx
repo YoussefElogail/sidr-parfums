@@ -14,6 +14,8 @@ import type {
   CategoryDTO,
   Locale,
   ProductDTO,
+  SeasonType,
+  TimeOfDayType,
 } from "@/types/store";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +91,23 @@ export function ProductFormDialog({
   const [subtitleAr, setSubtitleAr] = React.useState("");
   const [descriptionEn, setDescriptionEn] = React.useState("");
   const [descriptionAr, setDescriptionAr] = React.useState("");
+  const [inspiredBy, setInspiredBy] = React.useState("");
+  const [taglineEn, setTaglineEn] = React.useState("");
+  const [taglineAr, setTaglineAr] = React.useState("");
+  const [accordsEn, setAccordsEn] = React.useState("Amber, Woody, Warm Spicy");
+  const [accordsAr, setAccordsAr] = React.useState("عنبري, خشبي, متبل دافئ");
+  const [seasons, setSeasons] = React.useState<SeasonType[]>([
+    "AUTUMN",
+    "WINTER",
+  ]);
+  const [timeOfDay, setTimeOfDay] = React.useState<TimeOfDayType[]>([
+    "DAY",
+    "NIGHT",
+  ]);
+  const [occasionsEn, setOccasionsEn] = React.useState("Evening, Signature");
+  const [occasionsAr, setOccasionsAr] = React.useState("سهرة, مناسبات");
+  const [moodEn, setMoodEn] = React.useState("Bold, Confident");
+  const [moodAr, setMoodAr] = React.useState("جريء, واثق");
   const [images, setImages] = React.useState<string[]>([
     "/images/products/royal-oud-1.jpg",
   ]);
@@ -117,6 +136,17 @@ export function ProductFormDialog({
       setSubtitleAr(editingProduct.subtitleAr);
       setDescriptionEn(editingProduct.descriptionEn);
       setDescriptionAr(editingProduct.descriptionAr);
+      setInspiredBy(editingProduct.attributes?.inspiredBy ?? "");
+      setTaglineEn(editingProduct.attributes?.taglineEn ?? "");
+      setTaglineAr(editingProduct.attributes?.taglineAr ?? "");
+      setAccordsEn((editingProduct.attributes?.accordsEn ?? []).join(", "));
+      setAccordsAr((editingProduct.attributes?.accordsAr ?? []).join(", "));
+      setSeasons(editingProduct.attributes?.seasons ?? ["AUTUMN", "WINTER"]);
+      setTimeOfDay(editingProduct.attributes?.timeOfDay ?? ["DAY", "NIGHT"]);
+      setOccasionsEn((editingProduct.attributes?.occasionsEn ?? []).join(", "));
+      setOccasionsAr((editingProduct.attributes?.occasionsAr ?? []).join(", "));
+      setMoodEn((editingProduct.attributes?.moodEn ?? []).join(", "));
+      setMoodAr((editingProduct.attributes?.moodAr ?? []).join(", "));
       setImages(
         editingProduct.images.length > 0
           ? editingProduct.images
@@ -146,6 +176,17 @@ export function ProductFormDialog({
       setSubtitleAr("");
       setDescriptionEn("");
       setDescriptionAr("");
+      setInspiredBy("");
+      setTaglineEn("Bold. Spiced. Confident.");
+      setTaglineAr("جريء. متبل. واثق.");
+      setAccordsEn("Amber, Woody, Warm Spicy");
+      setAccordsAr("عنبري, خشبي, متبل دافئ");
+      setSeasons(["AUTUMN", "WINTER"]);
+      setTimeOfDay(["DAY", "NIGHT"]);
+      setOccasionsEn("Evening, Special Occasions");
+      setOccasionsAr("موعد مسائي, المناسبات");
+      setMoodEn("Bold, Confident");
+      setMoodAr("جريء, واثق");
       setImages(["/images/products/royal-oud-1.jpg"]);
       setVariants([makeDefaultVariant(defaultLowStockThreshold)]);
     }
@@ -246,15 +287,46 @@ export function ProductFormDialog({
         images: parsed.data.images,
         isFeatured,
         isActive: true,
-        attributes: editingProduct?.attributes ?? {
-          topNotesEn: ["Bergamot", "Saffron"],
-          topNotesAr: ["برغموت", "زعفران"],
-          heartNotesEn: ["Oud", "Rose"],
-          heartNotesAr: ["عود", "ورد"],
-          baseNotesEn: ["Amber", "Musk"],
-          baseNotesAr: ["عنبر", "مسك"],
-          longevityHours: 10,
-          sillageScore: 85,
+        attributes: {
+          ...(editingProduct?.attributes ?? {
+            topNotesEn: ["Bergamot", "Saffron"],
+            topNotesAr: ["برغموت", "زعفران"],
+            heartNotesEn: ["Oud", "Rose"],
+            heartNotesAr: ["عود", "ورد"],
+            baseNotesEn: ["Amber", "Musk"],
+            baseNotesAr: ["عنبر", "مسك"],
+            longevityHours: 10,
+            sillageScore: 85,
+          }),
+          inspiredBy: inspiredBy.trim() || undefined,
+          taglineEn: taglineEn.trim() || undefined,
+          taglineAr: taglineAr.trim() || undefined,
+          accordsEn: accordsEn
+            .split(/[,،]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          accordsAr: accordsAr
+            .split(/[,،]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          seasons,
+          timeOfDay,
+          occasionsEn: occasionsEn
+            .split(/[,،]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          occasionsAr: occasionsAr
+            .split(/[,،]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          moodEn: moodEn
+            .split(/[,،]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          moodAr: moodAr
+            .split(/[,،]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
         },
         variants: parsed.data.variants.map((v, idx) => ({
           label: v.label,
@@ -483,6 +555,152 @@ export function ProductFormDialog({
                   {errors.descriptionAr}
                 </p>
               )}
+            </div>
+          </div>
+
+          {/* Perfamix Scent Story Profile */}
+          <div className="space-y-4 border border-border bg-surface/35 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-gold">
+              {t.admin.storySectionTitle}
+            </p>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <Label className="mb-1.5">{t.admin.prodInspiredBy}</Label>
+                <Input
+                  value={inspiredBy}
+                  onChange={(e) => setInspiredBy(e.target.value)}
+                  placeholder="Dior / Tom Ford"
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">{t.admin.prodTaglineEn}</Label>
+                <Input
+                  value={taglineEn}
+                  onChange={(e) => setTaglineEn(e.target.value)}
+                  placeholder="Bold. Spiced. Confident."
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">{t.admin.prodTaglineAr}</Label>
+                <Input
+                  value={taglineAr}
+                  onChange={(e) => setTaglineAr(e.target.value)}
+                  placeholder="جريء. متبل. واثق."
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="mb-1.5">{t.admin.prodAccordsEn}</Label>
+                <Input
+                  value={accordsEn}
+                  onChange={(e) => setAccordsEn(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">{t.admin.prodAccordsAr}</Label>
+                <Input
+                  value={accordsAr}
+                  onChange={(e) => setAccordsAr(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="mb-2">{t.admin.prodSeasons}</Label>
+                <div className="flex flex-wrap gap-2">
+                  {(["SPRING", "SUMMER", "AUTUMN", "WINTER"] as const).map(
+                    (sk) => {
+                      const active = seasons.includes(sk);
+                      return (
+                        <button
+                          key={sk}
+                          type="button"
+                          onClick={() =>
+                            setSeasons((prev) =>
+                              active
+                                ? prev.filter((x) => x !== sk)
+                                : [...prev, sk]
+                            )
+                          }
+                          className={cn(
+                            "border px-3 py-1.5 text-[11px] transition-colors",
+                            active
+                              ? "border-ink bg-ink text-canvas"
+                              : "border-border bg-canvas text-ink-muted hover:border-ink"
+                          )}
+                        >
+                          {t.pdp.seasons[sk]}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <Label className="mb-2">{t.admin.prodTimeOfDay}</Label>
+                <div className="flex flex-wrap gap-2">
+                  {(["DAY", "NIGHT"] as const).map((tk) => {
+                    const active = timeOfDay.includes(tk);
+                    return (
+                      <button
+                        key={tk}
+                        type="button"
+                        onClick={() =>
+                          setTimeOfDay((prev) =>
+                            active
+                              ? prev.filter((x) => x !== tk)
+                              : [...prev, tk]
+                          )
+                        }
+                        className={cn(
+                          "border px-3 py-1.5 text-[11px] transition-colors",
+                          active
+                            ? "border-ink bg-ink text-canvas"
+                            : "border-border bg-canvas text-ink-muted hover:border-ink"
+                        )}
+                      >
+                        {t.pdp.timeOfDay[tk]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="mb-1.5">{t.admin.prodOccasionsEn}</Label>
+                <Input
+                  value={occasionsEn}
+                  onChange={(e) => setOccasionsEn(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">{t.admin.prodOccasionsAr}</Label>
+                <Input
+                  value={occasionsAr}
+                  onChange={(e) => setOccasionsAr(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">{t.admin.prodMoodEn}</Label>
+                <Input
+                  value={moodEn}
+                  onChange={(e) => setMoodEn(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">{t.admin.prodMoodAr}</Label>
+                <Input
+                  value={moodAr}
+                  onChange={(e) => setMoodAr(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 

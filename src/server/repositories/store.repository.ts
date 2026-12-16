@@ -9,7 +9,10 @@ import type {
   PaymentMethodType,
   ProductDTO,
   ProductQueryParams,
+  ProductReviewDTO,
+  ReviewStatusType,
   StoreSettingsDTO,
+  TestimonialDTO,
 } from "@/types/store";
 
 export interface CreateProductData {
@@ -100,6 +103,30 @@ export interface CreateContactMessageInput {
   message: string;
 }
 
+export interface CreateTestimonialData {
+  name: string;
+  rating: number;
+  commentAr: string;
+  commentEn?: string | null;
+  imageUrl?: string | null;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export type UpdateTestimonialData = Partial<CreateTestimonialData>;
+
+export interface CreateProductReviewData {
+  productId: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  imageUrl?: string | null;
+  isVerified: boolean;
+  status: ReviewStatusType;
+}
+
+export type UpdateProductReviewData = Partial<Omit<CreateProductReviewData, "productId">>;
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;
@@ -146,6 +173,22 @@ export interface StoreRepository {
   listContactMessages(): Promise<ContactMessageDTO[]>;
   markContactMessageRead(id: string, isRead: boolean): Promise<ContactMessageDTO>;
   deleteContactMessage(id: string): Promise<void>;
+
+  // Home Testimonials
+  listTestimonials(activeOnly?: boolean): Promise<TestimonialDTO[]>;
+  createTestimonial(data: CreateTestimonialData): Promise<TestimonialDTO>;
+  updateTestimonial(id: string, data: UpdateTestimonialData): Promise<TestimonialDTO>;
+  deleteTestimonial(id: string): Promise<void>;
+
+  // Product Reviews
+  listProductReviews(params?: {
+    productId?: string;
+    status?: ReviewStatusType;
+  }): Promise<ProductReviewDTO[]>;
+  createProductReview(data: CreateProductReviewData): Promise<ProductReviewDTO>;
+  updateProductReview(id: string, data: UpdateProductReviewData): Promise<ProductReviewDTO>;
+  deleteProductReview(id: string): Promise<void>;
+  countPendingReviews(): Promise<number>;
 
   // Admin Users
   findAdminByEmail(email: string): Promise<AdminUserRecord | null>;

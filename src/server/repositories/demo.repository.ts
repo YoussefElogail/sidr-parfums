@@ -9,8 +9,10 @@ import {
   DEFAULT_COUPONS,
   DEFAULT_ORDERS,
   DEFAULT_PRODUCTS,
+  DEFAULT_PRODUCT_REVIEWS,
   DEFAULT_SITE_CONFIG,
   DEFAULT_STORE_SETTINGS,
+  DEFAULT_TESTIMONIALS,
 } from "@/config/store.defaults";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/http/errors";
 import type {
@@ -23,8 +25,11 @@ import type {
   OrderStatusType,
   ProductDTO,
   ProductQueryParams,
+  ProductReviewDTO,
+  ReviewStatusType,
   SiteConfig,
   StoreSettingsDTO,
+  TestimonialDTO,
 } from "@/types/store";
 import type {
   CreateCategoryData,
@@ -32,11 +37,15 @@ import type {
   CreateCouponData,
   CreateOrderRecordInput,
   CreateProductData,
+  CreateProductReviewData,
+  CreateTestimonialData,
   PaginatedResult,
   StoreRepository,
   UpdateCategoryData,
   UpdateCouponData,
   UpdateProductData,
+  UpdateProductReviewData,
+  UpdateTestimonialData,
 } from "./store.repository";
 
 interface DemoDatabaseState {
@@ -46,6 +55,8 @@ interface DemoDatabaseState {
   coupons: CouponDTO[];
   orders: OrderDTO[];
   messages: ContactMessageDTO[];
+  testimonials: TestimonialDTO[];
+  reviews: ProductReviewDTO[];
   admins: AdminUserRecord[];
 }
 
@@ -80,6 +91,18 @@ function mergeSiteConfig(raw: unknown): SiteConfig {
       ...DEFAULT_SITE_CONFIG.enabledPayments,
       ...(input.enabledPayments ?? {}),
     },
+    buy2Get1Offer: {
+      ...(DEFAULT_SITE_CONFIG.buy2Get1Offer ?? {
+        enabled: true,
+        titleAr: "اشترِ ٢ واحصل على ١ هدية",
+        titleEn: "Buy 2 Get 1 Free",
+        subtitleAr:
+          "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً.",
+        subtitleEn:
+          "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically.",
+      }),
+      ...(input.buy2Get1Offer ?? {}),
+    },
   };
 }
 
@@ -91,6 +114,8 @@ function createInitialState(): DemoDatabaseState {
     coupons: structuredClone(DEFAULT_COUPONS),
     orders: structuredClone(DEFAULT_ORDERS),
     messages: structuredClone(DEFAULT_CONTACT_MESSAGES),
+    testimonials: structuredClone(DEFAULT_TESTIMONIALS),
+    reviews: structuredClone(DEFAULT_PRODUCT_REVIEWS),
     admins: [
       {
         id: "admin-default",
@@ -115,6 +140,12 @@ function loadState(): DemoDatabaseState {
       const parsed = JSON.parse(raw) as DemoDatabaseState;
       if (!Array.isArray(parsed.messages)) {
         parsed.messages = structuredClone(DEFAULT_CONTACT_MESSAGES);
+      }
+      if (!Array.isArray(parsed.testimonials)) {
+        parsed.testimonials = structuredClone(DEFAULT_TESTIMONIALS);
+      }
+      if (!Array.isArray(parsed.reviews)) {
+        parsed.reviews = structuredClone(DEFAULT_PRODUCT_REVIEWS);
       }
       globalForDemoDb.demoDbMemory = parsed;
       return parsed;
@@ -860,6 +891,148 @@ export class DemoStoreRepository implements StoreRepository {
       }
       state.messages.splice(idx, 1);
     });
+  }
+
+  async listTestimonials(activeOnly = false): Promise<TestimonialDTO[]> {
+    const state = loadState();
+    const list = activeOnly
+      ? state.testimonials.filter((t) => t.isActive)
+      : state.testimonials;
+    return structuredClone(
+      [...list].sort((a, b) => a.sortOrder - b.sortOrder)
+    );
+  }
+
+  async createTestimonial(data: CreateTestimonialData): Promise<TestimonialDTO> {
+    return withSerializedWrite((state) => {
+      const item: TestimonialDTO = {
+        id: `test-${crypto.randomUUID().slice(0, 8)}`,
+        name: data.name,
+        rating: data.rating,
+        commentAr: data.commentAr,
+        commentEn: data.commentEn ?? null,
+        imageUrl: data.imageUrl ?? null,
+        isActive: data.isActive,
+        sortOrder: data.sortOrder,
+        createdAt: new Date().toISOString(),
+      };
+      state.testimonials.unshift(item);
+      return structuredClone(item);
+    });
+  }
+
+  async updateTestimonial(
+    id: string,
+    data: UpdateTestimonialData
+  ): Promise<TestimonialDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.testimonials.findIndex((t) => t.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Testimonial not found");
+      }
+      state.testimonials[idx] = {
+        ...state.testimonials[idx],
+        ...data,
+      };
+      return structuredClone(state.testimonials[idx]);
+    });
+  }
+
+  async deleteTestimonial(id: string): Promise<void> {
+    await withSerializedWrite((state) => {
+      const idx = state.testimonials.findIndex((t) => t.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Testimonial not found");
+      }
+      state.testimonials.splice(idx, 1);
+    });
+  }
+
+  async listProductReviews(params?: {
+    productId?: string;
+    status?: ReviewStatusType;
+  }): Promise<ProductReviewDTO[]> {
+    const state = loadState();
+    const productMap = new Map(state.products.map((p) => [p.id, p]));
+    let list = state.reviews;
+    if (params?.productId) {
+      list = list.filter((r) => r.productId === params.productId);
+    }
+    if (params?.status) {
+      list = list.filter((r) => r.status === params.status);
+    }
+    return structuredClone(
+      [...list]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+        .map((r) => {
+          const p = productMap.get(r.productId);
+          return {
+            ...r,
+            productNameAr: p?.nameAr ?? r.productNameAr,
+            productNameEn: p?.nameEn ?? r.productNameEn,
+            productSlug: p?.slug ?? r.productSlug,
+          };
+        })
+    );
+  }
+
+  async createProductReview(
+    data: CreateProductReviewData
+  ): Promise<ProductReviewDTO> {
+    return withSerializedWrite((state) => {
+      const p = state.products.find((prod) => prod.id === data.productId);
+      const rev: ProductReviewDTO = {
+        id: `rev-${crypto.randomUUID().slice(0, 8)}`,
+        productId: data.productId,
+        productNameAr: p?.nameAr,
+        productNameEn: p?.nameEn,
+        productSlug: p?.slug,
+        customerName: data.customerName,
+        rating: data.rating,
+        comment: data.comment,
+        imageUrl: data.imageUrl ?? null,
+        isVerified: data.isVerified,
+        status: data.status,
+        createdAt: new Date().toISOString(),
+      };
+      state.reviews.unshift(rev);
+      return structuredClone(rev);
+    });
+  }
+
+  async updateProductReview(
+    id: string,
+    data: UpdateProductReviewData
+  ): Promise<ProductReviewDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.reviews.findIndex((r) => r.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Product review not found");
+      }
+      state.reviews[idx] = {
+        ...state.reviews[idx],
+        ...data,
+      };
+      return structuredClone(state.reviews[idx]);
+    });
+  }
+
+  async deleteProductReview(id: string): Promise<void> {
+    await withSerializedWrite((state) => {
+      const idx = state.reviews.findIndex((r) => r.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Product review not found");
+      }
+      state.reviews.splice(idx, 1);
+    });
+  }
+
+  async countPendingReviews(): Promise<number> {
+    const state = loadState();
+    return state.reviews.filter((r) => r.status === "PENDING").length;
   }
 
   async findAdminByEmail(email: string): Promise<AdminUserRecord | null> {

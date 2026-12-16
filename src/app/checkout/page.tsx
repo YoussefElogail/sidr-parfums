@@ -24,6 +24,7 @@ import {
   localizeConcentration,
   localizeVariantLabel,
 } from "@/lib/utils";
+import { calculateBuy2Get1DiscountEgp } from "@/lib/pricing";
 import { calculatePromoDiscountEgp, useStoreUI } from "@/store/use-store-ui";
 import type { PaymentMethodType } from "@/types/store";
 import { Badge } from "@/components/ui/badge";
@@ -151,8 +152,16 @@ export default function CheckoutPage() {
     (sum, item) => sum + item.unitPriceEgp * item.quantity,
     0
   );
-  const discountEgp = calculatePromoDiscountEgp(subtotalEgp, appliedPromo);
-  const netSubtotalEgp = Math.max(0, subtotalEgp - discountEgp);
+  const buy2Get1Enabled = Boolean(settings.siteConfig?.buy2Get1Offer?.enabled);
+  const bundleSummary = calculateBuy2Get1DiscountEgp(cart, buy2Get1Enabled);
+  const bundleDiscountEgp = bundleSummary.discountEgp;
+  const afterBundleEgp = Math.max(0, subtotalEgp - bundleDiscountEgp);
+  const couponDiscountEgp = calculatePromoDiscountEgp(
+    afterBundleEgp,
+    appliedPromo
+  );
+  const discountEgp = bundleDiscountEgp + couponDiscountEgp;
+  const netSubtotalEgp = Math.max(0, afterBundleEgp - couponDiscountEgp);
   const shippingFeeEgp =
     netSubtotalEgp >= (settings.freeShippingMin || 2000)
       ? 0
@@ -848,10 +857,10 @@ export default function CheckoutPage() {
                     <div className="flex items-center justify-between border border-border bg-canvas px-3 py-1.5 text-[11px]">
                       <span
                         className={
-                          discountEgp > 0 ? "text-gold" : "text-danger"
+                          couponDiscountEgp > 0 ? "text-gold" : "text-danger"
                         }
                       >
-                        {discountEgp > 0
+                        {couponDiscountEgp > 0
                           ? appliedPromo.code
                           : t.cart.promoMinWarning
                               .replace("{code}", appliedPromo.code)
@@ -894,7 +903,22 @@ export default function CheckoutPage() {
                     </span>
                   </div>
 
-                  {discountEgp > 0 && (
+                  {bundleDiscountEgp > 0 && (
+                    <div className="flex justify-between text-gold">
+                      <span>{t.cart.bundleDiscount}</span>
+                      <span>
+                        -
+                        {formatCurrency(
+                          bundleDiscountEgp,
+                          currency,
+                          settings.currencyRates,
+                          locale
+                        )}
+                      </span>
+                    </div>
+                  )}
+
+                  {couponDiscountEgp > 0 && (
                     <div className="flex justify-between text-gold">
                       <span>
                         {t.cart.discount} ({appliedPromo?.code})
@@ -902,7 +926,7 @@ export default function CheckoutPage() {
                       <span>
                         -
                         {formatCurrency(
-                          discountEgp,
+                          couponDiscountEgp,
                           currency,
                           settings.currencyRates,
                           locale

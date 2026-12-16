@@ -18,9 +18,12 @@ import type {
   OrderStatusType,
   ProductDTO,
   ProductQueryParams,
+  ProductReviewDTO,
+  ReviewStatusType,
   ShippingFeesByCountry,
   SiteConfig,
   StoreSettingsDTO,
+  TestimonialDTO,
   ThemeTokens,
 } from "@/types/store";
 import type {
@@ -29,11 +32,15 @@ import type {
   CreateCouponData,
   CreateOrderRecordInput,
   CreateProductData,
+  CreateProductReviewData,
+  CreateTestimonialData,
   PaginatedResult,
   StoreRepository,
   UpdateCategoryData,
   UpdateCouponData,
   UpdateProductData,
+  UpdateProductReviewData,
+  UpdateTestimonialData,
 } from "./store.repository";
 
 type ProductWithRelations = Prisma.ProductGetPayload<{
@@ -67,6 +74,18 @@ function mergeSiteConfig(raw: unknown): SiteConfig {
     enabledPayments: {
       ...DEFAULT_SITE_CONFIG.enabledPayments,
       ...(input.enabledPayments ?? {}),
+    },
+    buy2Get1Offer: {
+      ...(DEFAULT_SITE_CONFIG.buy2Get1Offer ?? {
+        enabled: true,
+        titleAr: "اشترِ ٢ واحصل على ١ هدية",
+        titleEn: "Buy 2 Get 1 Free",
+        subtitleAr:
+          "أضف ٣ عطور إلى الحقيبة وسيتم خصم العطر الأقل سعراً تلقائياً.",
+        subtitleEn:
+          "Add any 3 fragrances to your bag and the lowest-priced bottle becomes free automatically.",
+      }),
+      ...(input.buy2Get1Offer ?? {}),
     },
   };
 }
@@ -193,6 +212,58 @@ function mapContactMessage(row: {
     subject: row.subject,
     message: row.message,
     isRead: row.isRead,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function mapTestimonial(row: {
+  id: string;
+  name: string;
+  rating: number;
+  commentAr: string;
+  commentEn: string | null;
+  imageUrl: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: Date;
+}): TestimonialDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    rating: row.rating,
+    commentAr: row.commentAr,
+    commentEn: row.commentEn,
+    imageUrl: row.imageUrl,
+    isActive: row.isActive,
+    sortOrder: row.sortOrder,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function mapProductReview(row: {
+  id: string;
+  productId: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  imageUrl: string | null;
+  isVerified: boolean;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  createdAt: Date;
+  product?: { nameAr: string; nameEn: string; slug: string } | null;
+}): ProductReviewDTO {
+  return {
+    id: row.id,
+    productId: row.productId,
+    productNameAr: row.product?.nameAr,
+    productNameEn: row.product?.nameEn,
+    productSlug: row.product?.slug,
+    customerName: row.customerName,
+    rating: row.rating,
+    comment: row.comment,
+    imageUrl: row.imageUrl,
+    isVerified: row.isVerified,
+    status: row.status,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -859,6 +930,138 @@ export class PrismaStoreRepository implements StoreRepository {
 
   async deleteContactMessage(id: string): Promise<void> {
     await this.db.contactMessage.delete({ where: { id } });
+  }
+
+  async listTestimonials(activeOnly = false): Promise<TestimonialDTO[]> {
+    const rows = await this.db.testimonial.findMany({
+      where: activeOnly ? { isActive: true } : undefined,
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+    });
+    return rows.map(mapTestimonial);
+  }
+
+  async createTestimonial(data: CreateTestimonialData): Promise<TestimonialDTO> {
+    const row = await this.db.testimonial.create({
+      data: {
+        name: data.name,
+        rating: data.rating,
+        commentAr: data.commentAr,
+        commentEn: data.commentEn ?? null,
+        imageUrl: data.imageUrl ?? null,
+        isActive: data.isActive,
+        sortOrder: data.sortOrder,
+      },
+    });
+    return mapTestimonial(row);
+  }
+
+  async updateTestimonial(
+    id: string,
+    data: UpdateTestimonialData
+  ): Promise<TestimonialDTO> {
+    try {
+      const row = await this.db.testimonial.update({
+        where: { id },
+        data: {
+          ...(data.name !== undefined ? { name: data.name } : {}),
+          ...(data.rating !== undefined ? { rating: data.rating } : {}),
+          ...(data.commentAr !== undefined ? { commentAr: data.commentAr } : {}),
+          ...(data.commentEn !== undefined ? { commentEn: data.commentEn } : {}),
+          ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl } : {}),
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+          ...(data.sortOrder !== undefined ? { sortOrder: data.sortOrder } : {}),
+        },
+      });
+      return mapTestimonial(row);
+    } catch {
+      throw new NotFoundError("Testimonial not found");
+    }
+  }
+
+  async deleteTestimonial(id: string): Promise<void> {
+    try {
+      await this.db.testimonial.delete({ where: { id } });
+    } catch {
+      throw new NotFoundError("Testimonial not found");
+    }
+  }
+
+  async listProductReviews(params?: {
+    productId?: string;
+    status?: ReviewStatusType;
+  }): Promise<ProductReviewDTO[]> {
+    const rows = await this.db.productReview.findMany({
+      where: {
+        ...(params?.productId ? { productId: params.productId } : {}),
+        ...(params?.status ? { status: params.status } : {}),
+      },
+      include: {
+        product: { select: { nameAr: true, nameEn: true, slug: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(mapProductReview);
+  }
+
+  async createProductReview(
+    data: CreateProductReviewData
+  ): Promise<ProductReviewDTO> {
+    const row = await this.db.productReview.create({
+      data: {
+        productId: data.productId,
+        customerName: data.customerName,
+        rating: data.rating,
+        comment: data.comment,
+        imageUrl: data.imageUrl ?? null,
+        isVerified: data.isVerified,
+        status: data.status,
+      },
+      include: {
+        product: { select: { nameAr: true, nameEn: true, slug: true } },
+      },
+    });
+    return mapProductReview(row);
+  }
+
+  async updateProductReview(
+    id: string,
+    data: UpdateProductReviewData
+  ): Promise<ProductReviewDTO> {
+    try {
+      const row = await this.db.productReview.update({
+        where: { id },
+        data: {
+          ...(data.customerName !== undefined
+            ? { customerName: data.customerName }
+            : {}),
+          ...(data.rating !== undefined ? { rating: data.rating } : {}),
+          ...(data.comment !== undefined ? { comment: data.comment } : {}),
+          ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl } : {}),
+          ...(data.isVerified !== undefined ? { isVerified: data.isVerified } : {}),
+          ...(data.status !== undefined ? { status: data.status } : {}),
+        },
+        include: {
+          product: { select: { nameAr: true, nameEn: true, slug: true } },
+        },
+      });
+      return mapProductReview(row);
+    } catch {
+      throw new NotFoundError("Product review not found");
+    }
+  }
+
+  async deleteProductReview(id: string): Promise<void> {
+    try {
+      await this.db.productReview.delete({ where: { id } });
+    } catch {
+      throw new NotFoundError("Product review not found");
+    }
+  }
+
+  async countPendingReviews(): Promise<number> {
+    return this.db.productReview.count({
+      where: { status: "PENDING" },
+    });
   }
 
   async findAdminByEmail(email: string): Promise<AdminUserRecord | null> {

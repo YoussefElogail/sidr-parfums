@@ -46,6 +46,15 @@ const siteConfigSchema = z
     metaPixelId: z.string().trim().optional().or(z.literal("")),
     googleAnalyticsId: z.string().trim().optional().or(z.literal("")),
     defaultLowStockThreshold: z.coerce.number().int().min(0).max(500).optional(),
+    buy2Get1Offer: z
+      .object({
+        enabled: z.boolean(),
+        titleAr: z.string().trim().min(2),
+        titleEn: z.string().trim().min(2),
+        subtitleAr: z.string().trim().min(2),
+        subtitleEn: z.string().trim().min(2),
+      })
+      .optional(),
   })
   .optional();
 

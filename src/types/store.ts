@@ -9,6 +9,9 @@ export type OrderStatusType =
   | "SHIPPED"
   | "DELIVERED"
   | "CANCELLED";
+export type ReviewStatusType = "PENDING" | "APPROVED" | "REJECTED";
+export type SeasonType = "SPRING" | "SUMMER" | "AUTUMN" | "WINTER";
+export type TimeOfDayType = "DAY" | "NIGHT";
 
 export interface ThemeTokens {
   background: string;
@@ -56,6 +59,14 @@ export interface EnabledPaymentsConfig {
   WHATSAPP: boolean;
 }
 
+export interface Buy2Get1OfferConfig {
+  enabled: boolean;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+}
+
 export interface SiteConfig {
   enabledCurrencies: CurrencyCode[];
   enabledLocales: Locale[];
@@ -71,6 +82,7 @@ export interface SiteConfig {
   metaPixelId?: string;
   googleAnalyticsId?: string;
   defaultLowStockThreshold: number;
+  buy2Get1Offer?: Buy2Get1OfferConfig;
 }
 
 export interface StoreSettingsDTO {
@@ -112,6 +124,17 @@ export interface FragrancePyramidAttributes {
   heartNotesEn?: string[];
   baseNotesAr?: string[];
   baseNotesEn?: string[];
+  taglineAr?: string;
+  taglineEn?: string;
+  inspiredBy?: string;
+  accordsAr?: string[];
+  accordsEn?: string[];
+  seasons?: SeasonType[];
+  timeOfDay?: TimeOfDayType[];
+  occasionsAr?: string[];
+  occasionsEn?: string[];
+  moodAr?: string[];
+  moodEn?: string[];
   longevityHours?: number;
   longevityLabelAr?: string;
   longevityLabelEn?: string;
@@ -121,6 +144,33 @@ export interface FragrancePyramidAttributes {
   rating?: number;
   reviewCount?: number;
   [key: string]: unknown;
+}
+
+export interface TestimonialDTO {
+  id: string;
+  name: string;
+  rating: number;
+  commentAr: string;
+  commentEn: string | null;
+  imageUrl: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface ProductReviewDTO {
+  id: string;
+  productId: string;
+  productNameAr?: string;
+  productNameEn?: string;
+  productSlug?: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+  imageUrl: string | null;
+  isVerified: boolean;
+  status: ReviewStatusType;
+  createdAt: string;
 }
 
 export interface ProductVariantDTO {
@@ -258,6 +308,7 @@ export interface AnalyticsDTO {
   averageOrderValueEgp: number;
   conversionRate: number;
   unreadMessagesCount?: number;
+  pendingReviewsCount?: number;
   lowStockVariants: Array<{
     productId: string;
     productNameEn: string;

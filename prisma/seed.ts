@@ -5,6 +5,7 @@ import {
   OrderStatus,
   PaymentMethod,
   PrismaClient,
+  ReviewStatus,
 } from "@prisma/client";
 import {
   DEFAULT_CATEGORIES,
@@ -12,7 +13,9 @@ import {
   DEFAULT_COUPONS,
   DEFAULT_ORDERS,
   DEFAULT_PRODUCTS,
+  DEFAULT_PRODUCT_REVIEWS,
   DEFAULT_STORE_SETTINGS,
+  DEFAULT_TESTIMONIALS,
 } from "../src/config/store.defaults";
 
 const prisma = new PrismaClient();
@@ -20,7 +23,9 @@ const prisma = new PrismaClient();
 async function main() {
   const shouldReset = process.env.RESET_DEMO_DATA === "true";
   if (shouldReset) {
-    console.log("RESET_DEMO_DATA=true -> Clearing catalog, orders, coupons, messages...");
+    console.log("RESET_DEMO_DATA=true -> Clearing catalog, orders, coupons, messages, testimonials, reviews...");
+    await prisma.productReview.deleteMany();
+    await prisma.testimonial.deleteMany();
     await prisma.orderItem.deleteMany();
     await prisma.order.deleteMany();
     await prisma.productVariant.deleteMany();
@@ -251,6 +256,57 @@ async function main() {
         message: msg.message,
         isRead: msg.isRead,
         createdAt: new Date(msg.createdAt),
+      },
+    });
+  }
+
+  for (const item of DEFAULT_TESTIMONIALS) {
+    await prisma.testimonial.upsert({
+      where: { id: item.id },
+      update: {
+        name: item.name,
+        rating: item.rating,
+        commentAr: item.commentAr,
+        commentEn: item.commentEn,
+        imageUrl: item.imageUrl,
+        isActive: item.isActive,
+        sortOrder: item.sortOrder,
+      },
+      create: {
+        id: item.id,
+        name: item.name,
+        rating: item.rating,
+        commentAr: item.commentAr,
+        commentEn: item.commentEn,
+        imageUrl: item.imageUrl,
+        isActive: item.isActive,
+        sortOrder: item.sortOrder,
+        createdAt: new Date(item.createdAt),
+      },
+    });
+  }
+
+  for (const rev of DEFAULT_PRODUCT_REVIEWS) {
+    await prisma.productReview.upsert({
+      where: { id: rev.id },
+      update: {
+        customerName: rev.customerName,
+        rating: rev.rating,
+        comment: rev.comment,
+        imageUrl: rev.imageUrl,
+        isVerified: rev.isVerified,
+        status: rev.status as ReviewStatus,
+      },
+      create: {
+        id: rev.id,
+        productId: rev.productId,
+        customerName: rev.customerName,
+        rating: rev.rating,
+        comment: rev.comment,
+        imageUrl: rev.imageUrl,
+        isVerified: rev.isVerified,
+        status: rev.status as ReviewStatus,
+        createdAt: new Date(rev.createdAt),
       },
     });
   }

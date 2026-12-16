@@ -40,7 +40,13 @@ export function Carousel({
   const plugins = React.useMemo(
     () =>
       autoplay
-        ? [Autoplay({ delay: autoplayDelay, stopOnInteraction: true })]
+        ? [
+            Autoplay({
+              delay: autoplayDelay,
+              stopOnInteraction: false,
+              stopOnMouseEnter: true,
+            }),
+          ]
         : [],
     [autoplay, autoplayDelay]
   );

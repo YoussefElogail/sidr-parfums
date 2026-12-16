@@ -5,18 +5,22 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowUpRight,
+  Check,
   FolderTree,
   LayoutDashboard,
   LogOut,
   Mail,
   MessageCircle,
+  MessageSquareQuote,
   Package,
   Pencil,
   Plus,
   Settings,
   ShoppingBag,
+  Star,
   Tag,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
@@ -42,6 +46,9 @@ import type {
   OrderDTO,
   OrderStatusType,
   ProductDTO,
+  ProductReviewDTO,
+  ReviewStatusType,
+  TestimonialDTO,
 } from "@/types/store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,7 +70,9 @@ import {
 } from "@/components/ui/select";
 import { CategoryFormDialog } from "@/components/admin/CategoryFormDialog";
 import { ProductFormDialog } from "@/components/admin/ProductFormDialog";
+import { ReviewFormDialog } from "@/components/admin/ReviewFormDialog";
 import { SiteSettingsForm } from "@/components/admin/SiteSettingsForm";
+import { TestimonialFormDialog } from "@/components/admin/TestimonialFormDialog";
 
 type AdminTab =
   | "overview"
@@ -72,6 +81,7 @@ type AdminTab =
   | "categories"
   | "coupons"
   | "messages"
+  | "reviews"
   | "settings";
 
 const ORDER_STATUSES: OrderStatusType[] = [
@@ -125,6 +135,24 @@ export default function AdminDashboardPage() {
   const [categories, setCategories] = React.useState<CategoryDTO[]>([]);
   const [coupons, setCoupons] = React.useState<CouponDTO[]>([]);
   const [messages, setMessages] = React.useState<ContactMessageDTO[]>([]);
+  const [testimonials, setTestimonials] = React.useState<TestimonialDTO[]>([]);
+  const [productReviews, setProductReviews] = React.useState<ProductReviewDTO[]>(
+    []
+  );
+  const [reviewsSubTab, setReviewsSubTab] = React.useState<
+    "testimonials" | "productReviews"
+  >("testimonials");
+  const [reviewStatusFilter, setReviewStatusFilter] = React.useState<
+    "ALL" | ReviewStatusType
+  >("ALL");
+
+  // Testimonial & Product Review modals
+  const [testimonialModalOpen, setTestimonialModalOpen] = React.useState(false);
+  const [editingTestimonial, setEditingTestimonial] =
+    React.useState<TestimonialDTO | null>(null);
+  const [reviewModalOpen, setReviewModalOpen] = React.useState(false);
+  const [editingReview, setEditingReview] =
+    React.useState<ProductReviewDTO | null>(null);
 
   const [orderSearch, setOrderSearch] = React.useState("");
   const [orderStatusFilter, setOrderStatusFilter] = React.useState<string>("");
@@ -153,7 +181,7 @@ export default function AdminDashboardPage() {
 
   const loadDashboardData = React.useCallback(async () => {
     try {
-      const [anRes, ordRes, prodRes, catRes, coupRes, msgRes] =
+      const [anRes, ordRes, prodRes, catRes, coupRes, msgRes, testRes, revRes] =
         await Promise.all([
           fetch("/api/admin/analytics"),
           fetch("/api/admin/orders?limit=50"),
@@ -161,16 +189,21 @@ export default function AdminDashboardPage() {
           fetch("/api/categories"),
           fetch("/api/admin/coupons"),
           fetch("/api/admin/messages"),
+          fetch("/api/admin/testimonials"),
+          fetch("/api/admin/reviews"),
         ]);
 
-      const [an, ord, prod, cat, coup, msg] = await Promise.all([
-        anRes.json(),
-        ordRes.json(),
-        prodRes.json(),
-        catRes.json(),
-        coupRes.json(),
-        msgRes.json(),
-      ]);
+      const [an, ord, prod, cat, coup, msg, testJson, revJson] =
+        await Promise.all([
+          anRes.json(),
+          ordRes.json(),
+          prodRes.json(),
+          catRes.json(),
+          coupRes.json(),
+          msgRes.json(),
+          testRes.json(),
+          revRes.json(),
+        ]);
 
       if (an?.success) setAnalytics(an.data);
       if (ord?.success) setOrders(ord.data);
@@ -178,6 +211,8 @@ export default function AdminDashboardPage() {
       if (cat?.success) setCategories(cat.data);
       if (coup?.success) setCoupons(coup.data);
       if (msg?.success) setMessages(msg.data);
+      if (testJson?.success) setTestimonials(testJson.data);
+      if (revJson?.success) setProductReviews(revJson.data);
     } catch {
       toast.error(t.admin.toastRefreshFailed);
     }
@@ -353,10 +388,61 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleToggleTestimonialActive = async (item: TestimonialDTO) => {
+    const res = await fetch(`/api/admin/testimonials/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive: !item.isActive }),
+    });
+    if (res.ok) {
+      toast.success(t.admin.toastTestimonialUpdated);
+      loadDashboardData();
+    }
+  };
+
+  const handleDeleteTestimonial = async (id: string) => {
+    const res = await fetch(`/api/admin/testimonials/${id}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      toast.success(t.admin.toastTestimonialDeleted);
+      loadDashboardData();
+    }
+  };
+
+  const handleReviewStatusChange = async (
+    id: string,
+    status: ReviewStatusType
+  ) => {
+    const res = await fetch(`/api/admin/reviews/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      toast.success(t.admin.toastReviewUpdated);
+      loadDashboardData();
+    }
+  };
+
+  const handleDeleteReview = async (id: string) => {
+    const res = await fetch(`/api/admin/reviews/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      toast.success(t.admin.toastReviewDeleted);
+      loadDashboardData();
+    }
+  };
+
   const logoSrc = settings.logoUrl || "/images/sidr-logo.svg";
   const defaultThreshold =
     settings.siteConfig?.defaultLowStockThreshold ?? 5;
   const unreadMessagesCount = messages.filter((m) => !m.isRead).length;
+  const pendingReviewsCount = productReviews.filter(
+    (r) => r.status === "PENDING"
+  ).length;
+  const filteredReviews = productReviews.filter(
+    (r) => reviewStatusFilter === "ALL" || r.status === reviewStatusFilter
+  );
 
   if (checkingAuth) {
     return (
@@ -484,6 +570,12 @@ export default function AdminDashboardPage() {
       label: t.admin.messages,
       Icon: Mail,
       badge: unreadMessagesCount,
+    },
+    {
+      id: "reviews",
+      label: t.admin.reviewsTab,
+      Icon: MessageSquareQuote,
+      badge: pendingReviewsCount,
     },
     { id: "settings", label: t.admin.settings, Icon: Settings },
   ];
@@ -1347,6 +1439,349 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
+        {/* REVIEWS & HOME TESTIMONIALS TAB */}
+        {activeTab === "reviews" && (
+          <div className="space-y-6">
+            {/* Sub-tab Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface-pure p-4">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={
+                    reviewsSubTab === "testimonials" ? "primary" : "outline"
+                  }
+                  onClick={() => setReviewsSubTab("testimonials")}
+                >
+                  {t.admin.subTabTestimonials} ({testimonials.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={
+                    reviewsSubTab === "productReviews" ? "primary" : "outline"
+                  }
+                  onClick={() => setReviewsSubTab("productReviews")}
+                >
+                  {t.admin.subTabProductReviews} ({productReviews.length})
+                  {pendingReviewsCount > 0 && (
+                    <span className="ms-1.5 bg-gold px-1.5 py-0.5 text-[10px] text-white">
+                      {pendingReviewsCount}
+                    </span>
+                  )}
+                </Button>
+              </div>
+
+              {reviewsSubTab === "testimonials" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setEditingTestimonial(null);
+                    setTestimonialModalOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t.admin.addTestimonial}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setEditingReview(null);
+                    setReviewModalOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t.admin.addAdminReview}
+                </Button>
+              )}
+            </div>
+
+            {reviewsSubTab === "testimonials" ? (
+              <div className="border border-border bg-surface-pure p-6">
+                {testimonials.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-ink-muted">
+                    {t.admin.noTestimonialsYet}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[720px] text-start text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colCustomer}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colRating}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colComment}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colSortOrder}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colStatus}
+                          </th>
+                          <th className="py-3 text-end">{t.admin.colActions}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {testimonials.map((item) => (
+                          <tr key={item.id}>
+                            <td className="py-3.5 pe-4">
+                              <div className="flex items-center gap-3">
+                                {item.imageUrl ? (
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.name}
+                                    className="h-9 w-9 rounded-full border border-border object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-full border border-gold/40 bg-gold/10 text-xs font-semibold text-gold">
+                                    {item.name.slice(0, 1).toUpperCase()}
+                                  </div>
+                                )}
+                                <span className="font-medium text-ink">
+                                  {item.name}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3.5 pe-4">
+                              <div className="flex items-center gap-0.5 text-gold">
+                                {Array.from({ length: item.rating }).map(
+                                  (_, i) => (
+                                    <Star
+                                      key={i}
+                                      className="h-3 w-3 fill-gold text-gold"
+                                    />
+                                  )
+                                )}
+                              </div>
+                            </td>
+                            <td className="max-w-sm py-3.5 pe-4 text-ink-muted">
+                              <p className="line-clamp-2">
+                                {locale === "ar"
+                                  ? item.commentAr
+                                  : item.commentEn || item.commentAr}
+                              </p>
+                            </td>
+                            <td className="py-3.5 pe-4">{item.sortOrder}</td>
+                            <td className="py-3.5 pe-4">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleToggleTestimonialActive(item)
+                                }
+                              >
+                                <Badge
+                                  variant={item.isActive ? "gold" : "muted"}
+                                >
+                                  {item.isActive
+                                    ? t.admin.activeBadge
+                                    : t.admin.pausedBadge}
+                                </Badge>
+                              </button>
+                            </td>
+                            <td className="whitespace-nowrap py-3.5 text-end">
+                              <div className="inline-flex items-center gap-1">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingTestimonial(item);
+                                    setTestimonialModalOpen(true);
+                                  }}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() =>
+                                    handleDeleteTestimonial(item.id)
+                                  }
+                                  className="text-danger hover:bg-danger/10"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="border border-border bg-surface-pure p-6">
+                <div className="mb-4 flex flex-wrap gap-2">
+                  {(["ALL", "PENDING", "APPROVED", "REJECTED"] as const).map(
+                    (st) => (
+                      <Button
+                        key={st}
+                        type="button"
+                        size="sm"
+                        variant={
+                          reviewStatusFilter === st ? "primary" : "outline"
+                        }
+                        onClick={() => setReviewStatusFilter(st)}
+                      >
+                        {st === "ALL"
+                          ? t.shop.all
+                          : st === "PENDING"
+                          ? t.admin.statusPending
+                          : st === "APPROVED"
+                          ? t.admin.statusApproved
+                          : t.admin.statusRejected}
+                      </Button>
+                    )
+                  )}
+                </div>
+
+                {filteredReviews.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-ink-muted">
+                    {t.admin.noProductReviewsYet}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[780px] text-start text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colCustomer}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colFragrance}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colRating}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colComment}
+                          </th>
+                          <th className="py-3 pe-4 text-start">
+                            {t.admin.colStatus}
+                          </th>
+                          <th className="py-3 text-end">{t.admin.colActions}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {filteredReviews.map((rev) => (
+                          <tr key={rev.id}>
+                            <td className="py-3.5 pe-4 font-medium text-ink">
+                              {rev.customerName}
+                            </td>
+                            <td className="py-3.5 pe-4 text-ink-muted">
+                              {locale === "ar"
+                                ? rev.productNameAr ?? rev.productId
+                                : rev.productNameEn ?? rev.productId}
+                            </td>
+                            <td className="py-3.5 pe-4">
+                              <div className="flex items-center gap-0.5 text-gold">
+                                {Array.from({ length: rev.rating }).map(
+                                  (_, i) => (
+                                    <Star
+                                      key={i}
+                                      className="h-3 w-3 fill-gold text-gold"
+                                    />
+                                  )
+                                )}
+                              </div>
+                            </td>
+                            <td className="max-w-sm py-3.5 pe-4 text-ink-muted">
+                              <p className="line-clamp-2">{rev.comment}</p>
+                            </td>
+                            <td className="py-3.5 pe-4">
+                              <Badge
+                                variant={
+                                  rev.status === "APPROVED"
+                                    ? "dark"
+                                    : rev.status === "PENDING"
+                                    ? "gold"
+                                    : "muted"
+                                }
+                              >
+                                {rev.status === "APPROVED"
+                                  ? t.admin.statusApproved
+                                  : rev.status === "PENDING"
+                                  ? t.admin.statusPending
+                                  : t.admin.statusRejected}
+                              </Badge>
+                            </td>
+                            <td className="whitespace-nowrap py-3.5 text-end">
+                              <div className="inline-flex items-center gap-1">
+                                {rev.status !== "APPROVED" && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                      handleReviewStatusChange(
+                                        rev.id,
+                                        "APPROVED"
+                                      )
+                                    }
+                                    title={t.admin.approveBtn}
+                                    className="text-gold"
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                                {rev.status !== "REJECTED" && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                      handleReviewStatusChange(
+                                        rev.id,
+                                        "REJECTED"
+                                      )
+                                    }
+                                    title={t.admin.rejectBtn}
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setEditingReview(rev);
+                                    setReviewModalOpen(true);
+                                  }}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleDeleteReview(rev.id)}
+                                  className="text-danger hover:bg-danger/10"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* SITE SETTINGS TAB (Full Width) */}
         {activeTab === "settings" && (
           <SiteSettingsForm
@@ -1375,6 +1810,25 @@ export default function AdminDashboardPage() {
         locale={locale}
         editingCategory={editingCategory}
         nextSortOrder={categories.length + 1}
+        onSaved={loadDashboardData}
+      />
+
+      {/* Add / Edit Home Testimonial Dialog */}
+      <TestimonialFormDialog
+        open={testimonialModalOpen}
+        onOpenChange={setTestimonialModalOpen}
+        locale={locale}
+        editingTestimonial={editingTestimonial}
+        onSaved={loadDashboardData}
+      />
+
+      {/* Add / Edit Product Review Dialog */}
+      <ReviewFormDialog
+        open={reviewModalOpen}
+        onOpenChange={setReviewModalOpen}
+        locale={locale}
+        products={products}
+        editingReview={editingReview}
         onSaved={loadDashboardData}
       />
 

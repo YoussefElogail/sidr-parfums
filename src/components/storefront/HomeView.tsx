@@ -8,14 +8,17 @@ import {
   ArrowRight,
   Award,
   Banknote,
+  CheckCircle2,
   FlaskConical,
+  Quote,
+  Star,
   Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
 import { formatCurrency } from "@/lib/utils";
 import { useStoreUI } from "@/store/use-store-ui";
-import type { CategoryDTO, ProductDTO } from "@/types/store";
+import type { CategoryDTO, ProductDTO, TestimonialDTO } from "@/types/store";
 import { Button } from "@/components/ui/button";
 import { Carousel, CarouselItem } from "@/components/ui/carousel";
 import {
@@ -30,10 +33,12 @@ import { StoreShell } from "./StoreShell";
 export function HomeView({
   initialProducts,
   bestSellers: bestSellersProp,
+  initialTestimonials = [],
 }: {
   initialProducts: ProductDTO[];
   bestSellers?: ProductDTO[];
   initialCategories?: CategoryDTO[];
+  initialTestimonials?: TestimonialDTO[];
 }) {
   const locale = useStoreUI((s) => s.locale);
   const currency = useStoreUI((s) => s.currency);
@@ -251,7 +256,103 @@ export function HomeView({
         </div>
       </section>
 
-      {/* 5. Our Atelier Split Section */}
+      {/* 5. Client Testimonials Autoplay Slider ("آراء عملاؤنا") */}
+      {initialTestimonials.length > 0 && (
+        <section className="border-b border-border bg-canvas py-16 sm:py-20">
+          <div className="mx-auto max-w-[1440px] overflow-x-clip px-4 sm:px-8">
+            <RevealSection className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold">
+                  {t.home.testimonialsEyebrow}
+                </p>
+                <h2 className="mt-2 font-editorial text-3xl font-normal text-ink sm:text-4xl">
+                  {t.home.testimonialsTitle}
+                </h2>
+              </div>
+              <p className="max-w-md text-xs leading-relaxed text-ink-muted sm:text-sm">
+                {t.home.testimonialsSubtitle}
+              </p>
+            </RevealSection>
+
+            <Carousel
+              direction={locale === "ar" ? "rtl" : "ltr"}
+              loop
+              autoplay
+              autoplayDelay={4200}
+              showArrows
+              arrowVariant="hero"
+              className="-mx-2.5"
+            >
+              {initialTestimonials.map((item) => {
+                const text =
+                  locale === "ar"
+                    ? item.commentAr
+                    : item.commentEn || item.commentAr;
+                const initials = item.name.trim().slice(0, 1).toUpperCase();
+                return (
+                  <CarouselItem
+                    key={item.id}
+                    className="basis-[88%] px-2.5 sm:basis-1/2 lg:basis-1/3"
+                  >
+                    <motion.article
+                      whileHover={{ y: -4 }}
+                      transition={{ duration: 0.3, ease: LUXURY_EASE }}
+                      className="flex h-full flex-col justify-between border border-border bg-surface/60 p-6 transition-colors hover:border-gold/70"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-0.5 text-gold">
+                            {Array.from({ length: 5 }).map((_, idx) => (
+                              <Star
+                                key={idx}
+                                className={
+                                  idx < item.rating
+                                    ? "h-3.5 w-3.5 fill-gold text-gold"
+                                    : "h-3.5 w-3.5 text-border"
+                                }
+                              />
+                            ))}
+                          </div>
+                          <Quote className="h-4 w-4 text-gold/50" />
+                        </div>
+
+                        <p className="mt-4 text-sm leading-relaxed text-ink">
+                          “{text}”
+                        </p>
+                      </div>
+
+                      <div className="mt-6 flex items-center gap-3 border-t border-border/80 pt-4">
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="h-11 w-11 shrink-0 rounded-full border border-gold/40 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-gold/10 font-editorial text-lg font-medium text-gold">
+                            {initials}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-ink">
+                            {item.name}
+                          </p>
+                          <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.12em] text-gold">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {t.home.verifiedClient}
+                          </p>
+                        </div>
+                      </div>
+                    </motion.article>
+                  </CarouselItem>
+                );
+              })}
+            </Carousel>
+          </div>
+        </section>
+      )}
+
+      {/* 6. Our Atelier Split Section */}
       <section className="mx-auto max-w-[1440px] px-4 py-16 sm:px-8 sm:py-24">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-16">
           <RevealSection className="lg:col-span-6">

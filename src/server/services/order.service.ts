@@ -103,6 +103,10 @@ export const orderService = {
 
     const totals = calculateOrderTotalsEgp({
       subtotalEgp,
+      items: resolvedItems.map((i) => ({
+        unitPriceEgp: i.unitPrice,
+        quantity: i.quantity,
+      })),
       country: input.country,
       coupon: validCoupon,
       settings,

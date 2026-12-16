@@ -11,6 +11,7 @@ import {
   localizeConcentration,
   localizeVariantLabel,
 } from "@/lib/utils";
+import { calculateBuy2Get1DiscountEgp } from "@/lib/pricing";
 import {
   createPromoFormSchema,
   formatZodFieldErrors,
@@ -56,7 +57,15 @@ export function CartDrawer() {
       subtotalEgp > 0 &&
       subtotalEgp < appliedPromo.minOrderAmount
   );
-  const netSubtotalEgp = Math.max(0, subtotalEgp - discountEgp);
+  const buy2Get1Enabled = Boolean(settings.siteConfig?.buy2Get1Offer?.enabled);
+  const bundleSummary = calculateBuy2Get1DiscountEgp(cart, buy2Get1Enabled);
+  const bundleDiscountEgp = bundleSummary.discountEgp;
+  const afterBundleEgp = Math.max(0, subtotalEgp - bundleDiscountEgp);
+  const couponDiscountEgp = calculatePromoDiscountEgp(
+    afterBundleEgp,
+    appliedPromo
+  );
+  const netSubtotalEgp = Math.max(0, afterBundleEgp - couponDiscountEgp);
   const freeMin = settings.freeShippingMin || 2000;
   const remainingForFreeEgp = Math.max(0, freeMin - netSubtotalEgp);
   const progressPercent = Math.min(
@@ -157,6 +166,35 @@ export function CartDrawer() {
               </p>
               <GoldProgressBar percent={progressPercent} />
             </div>
+
+            {/* Buy 2 Get 1 Free Offer Status */}
+            {buy2Get1Enabled && (
+              <div className="border-b border-border bg-gold-soft/40 px-6 py-2.5">
+                <div className="flex items-center gap-2 text-[11px] font-medium text-ink">
+                  <span className="shrink-0 bg-gold px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-white">
+                    {t.cart.buy2Get1Badge}
+                  </span>
+                  <span className="leading-snug">
+                    {bundleSummary.hasBundleDiscount
+                      ? t.cart.buy2Get1Applied
+                          .replace("{count}", String(bundleSummary.freeItemsCount))
+                          .replace(
+                            "{amount}",
+                            formatCurrency(
+                              bundleDiscountEgp,
+                              currency,
+                              settings.currencyRates,
+                              locale
+                            )
+                          )
+                      : t.cart.buy2Get1AddMore.replace(
+                          "{needed}",
+                          String(bundleSummary.unitsNeededForNextFree)
+                        )}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Cart Items List */}
             <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -336,7 +374,22 @@ export function CartDrawer() {
                   </span>
                 </div>
 
-                {discountEgp > 0 && (
+                {bundleDiscountEgp > 0 && (
+                  <div className="flex justify-between text-gold">
+                    <span>{t.cart.bundleDiscount}</span>
+                    <span>
+                      -
+                      {formatCurrency(
+                        bundleDiscountEgp,
+                        currency,
+                        settings.currencyRates,
+                        locale
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                {couponDiscountEgp > 0 && (
                   <div className="flex justify-between text-gold">
                     <span>
                       {t.cart.discount} ({appliedPromo?.code})
@@ -344,7 +397,7 @@ export function CartDrawer() {
                     <span>
                       -
                       {formatCurrency(
-                        discountEgp,
+                        couponDiscountEgp,
                         currency,
                         settings.currencyRates,
                         locale

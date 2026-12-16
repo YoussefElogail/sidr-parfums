@@ -34,6 +34,12 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model AdminUser {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -103,6 +109,7 @@ model Product {
 
   category Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   variants ProductVariant[]
+  reviews  ProductReview[]
 
   @@index([categoryId])
   @@index([audience])
@@ -202,4 +209,37 @@ model ContactMessage {
 
   @@index([createdAt])
   @@map("contact_messages")
+}
+
+model Testimonial {
+  id        String   @id @default(uuid())
+  name      String
+  rating    Int      @default(5)
+  commentAr String   @map("comment_ar")
+  commentEn String?  @map("comment_en")
+  imageUrl  String?  @map("image_url")
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([isActive, sortOrder])
+  @@map("testimonials")
+}
+
+model ProductReview {
+  id           String       @id @default(uuid())
+  productId    String       @map("product_id")
+  customerName String       @map("customer_name")
+  rating       Int          @default(5)
+  comment      String
+  imageUrl     String?      @map("image_url")
+  isVerified   Boolean      @default(false) @map("is_verified")
+  status       ReviewStatus @default(PENDING)
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("product_reviews")
 }

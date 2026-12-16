@@ -1,3 +1,4 @@
+import { calculateBuy2Get1DiscountEgp } from "@/lib/pricing";
 import type { CouponDTO, CurrencyCode, StoreSettingsDTO } from "@/types/store";
 
 /**
@@ -37,13 +38,22 @@ export function computeCouponDiscountEgp(
 
 export function calculateOrderTotalsEgp(params: {
   subtotalEgp: number;
+  items?: Array<{ unitPriceEgp: number; quantity: number }>;
   country: string;
   coupon: CouponDTO | null;
   settings: StoreSettingsDTO;
 }) {
-  const discountEgp = params.coupon
-    ? computeCouponDiscountEgp(params.coupon, params.subtotalEgp)
+  const buy2Get1Enabled = Boolean(params.settings.siteConfig?.buy2Get1Offer?.enabled);
+  const bundle = params.items
+    ? calculateBuy2Get1DiscountEgp(params.items, buy2Get1Enabled)
+    : { discountEgp: 0 };
+
+  const afterBundleEgp = Math.max(0, params.subtotalEgp - bundle.discountEgp);
+  const couponDiscountEgp = params.coupon
+    ? computeCouponDiscountEgp(params.coupon, afterBundleEgp)
     : 0;
+
+  const discountEgp = Math.round((bundle.discountEgp + couponDiscountEgp) * 100) / 100;
   const netSubtotal = Math.max(0, params.subtotalEgp - discountEgp);
   const shippingFeeEgp = calculateShippingFeeEgp(
     params.country,
@@ -54,6 +64,8 @@ export function calculateOrderTotalsEgp(params: {
 
   return {
     subtotalEgp: Math.round(params.subtotalEgp * 100) / 100,
+    bundleDiscountEgp: bundle.discountEgp,
+    couponDiscountEgp,
     discountEgp,
     shippingFeeEgp,
     totalEgp,

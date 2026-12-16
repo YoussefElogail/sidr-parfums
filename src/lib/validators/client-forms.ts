@@ -235,3 +235,36 @@ export function createSiteSettingsFormSchema(locale: Locale) {
     ),
   });
 }
+
+export function createPublicReviewFormSchema(locale: Locale) {
+  const v = dictionary[locale].validation;
+  return z.object({
+    customerName: z.string().trim().min(2, v.minChars.replace("{min}", "2")),
+    rating: z.coerce.number().int().min(1, v.required).max(5, v.required),
+    comment: z.string().trim().min(5, v.minChars.replace("{min}", "5")),
+  });
+}
+
+export function createAdminTestimonialFormSchema(locale: Locale) {
+  const v = dictionary[locale].validation;
+  return z.object({
+    name: z.string().trim().min(2, v.minChars.replace("{min}", "2")),
+    rating: z.coerce.number().int().min(1).max(5),
+    commentAr: z.string().trim().min(5, v.minChars.replace("{min}", "5")),
+    commentEn: z.string().trim().optional(),
+    sortOrder: z.coerce
+      .number({ message: v.nonNegativeNumber })
+      .int(v.nonNegativeNumber)
+      .min(0, v.nonNegativeNumber),
+  });
+}
+
+export function createAdminReviewFormSchema(locale: Locale) {
+  const v = dictionary[locale].validation;
+  return z.object({
+    productId: z.string().trim().min(1, v.required),
+    customerName: z.string().trim().min(2, v.minChars.replace("{min}", "2")),
+    rating: z.coerce.number().int().min(1).max(5),
+    comment: z.string().trim().min(5, v.minChars.replace("{min}", "5")),
+  });
+}
