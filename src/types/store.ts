@@ -34,6 +34,45 @@ export interface ShippingFeesByCountry {
   [countryCode: string]: number;
 }
 
+export interface StoreBranch {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  addressAr: string;
+  addressEn: string;
+  phone?: string;
+  mapUrl?: string;
+}
+
+export interface SiteSocialLinks {
+  instagram?: string;
+  facebook?: string;
+  tiktok?: string;
+}
+
+export interface EnabledPaymentsConfig {
+  COD: boolean;
+  INSTAPAY: boolean;
+  WHATSAPP: boolean;
+}
+
+export interface SiteConfig {
+  enabledCurrencies: CurrencyCode[];
+  enabledLocales: Locale[];
+  defaultLocale: Locale;
+  contactPhone: string;
+  contactEmail: string;
+  workingHoursAr: string;
+  workingHoursEn: string;
+  branches: StoreBranch[];
+  socialLinks: SiteSocialLinks;
+  enabledPayments: EnabledPaymentsConfig;
+  vodafoneCashNumber?: string;
+  metaPixelId?: string;
+  googleAnalyticsId?: string;
+  defaultLowStockThreshold: number;
+}
+
 export interface StoreSettingsDTO {
   id: string;
   brandNameAr: string;
@@ -50,6 +89,7 @@ export interface StoreSettingsDTO {
   freeShippingMin: number;
   announcementAr: string;
   announcementEn: string;
+  siteConfig: SiteConfig;
   updatedAt: string;
 }
 
@@ -62,6 +102,7 @@ export interface CategoryDTO {
   descriptionEn: string | null;
   imageUrl: string | null;
   sortOrder: number;
+  productCount?: number;
 }
 
 export interface FragrancePyramidAttributes {
@@ -71,10 +112,10 @@ export interface FragrancePyramidAttributes {
   heartNotesEn?: string[];
   baseNotesAr?: string[];
   baseNotesEn?: string[];
-  longevityHours?: number; // e.g. 12
+  longevityHours?: number;
   longevityLabelAr?: string;
   longevityLabelEn?: string;
-  sillageScore?: number; // 1-100
+  sillageScore?: number;
   sillageLabelAr?: string;
   sillageLabelEn?: string;
   rating?: number;
@@ -90,6 +131,7 @@ export interface ProductVariantDTO {
   price: number;
   compareAtPrice: number | null;
   stockQty: number;
+  lowStockThreshold: number;
   sortOrder: number;
 }
 
@@ -113,6 +155,7 @@ export interface ProductDTO {
   images: string[];
   isFeatured: boolean;
   isActive: boolean;
+  soldCount?: number;
   createdAt: string;
   updatedAt: string;
   variants: ProductVariantDTO[];
@@ -166,6 +209,17 @@ export interface OrderDTO {
   items: OrderItemDTO[];
 }
 
+export interface ContactMessageDTO {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string;
+  subject: string | null;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
 export interface AdminUserRecord {
   id: string;
   email: string;
@@ -179,6 +233,7 @@ export interface ProductQueryParams {
   category?: string;
   audience?: AudienceType;
   note?: string;
+  offers?: boolean;
   minPrice?: number;
   maxPrice?: number;
   search?: string;
@@ -202,6 +257,7 @@ export interface AnalyticsDTO {
   newOrdersCount: number;
   averageOrderValueEgp: number;
   conversionRate: number;
+  unreadMessagesCount?: number;
   lowStockVariants: Array<{
     productId: string;
     productNameEn: string;
@@ -210,6 +266,7 @@ export interface AnalyticsDTO {
     label: string;
     sku: string;
     stockQty: number;
+    lowStockThreshold: number;
   }>;
   topProducts: Array<{
     productId: string | null;

@@ -1,8 +1,10 @@
 import type { NextRequest } from "next/server";
 import { created, handleApiError, ok } from "@/lib/http/api-response";
 import {
+  createCategorySchema,
   createProductSchema,
   productQuerySchema,
+  updateCategorySchema,
   updateProductSchema,
 } from "@/lib/validators";
 import { requireAdmin } from "@/server/auth/require-admin";
@@ -83,6 +85,50 @@ export const catalogController = {
     try {
       await requireAdmin(request);
       await catalogService.deleteProduct(id);
+      return ok({ deleted: true, id });
+    } catch (error) {
+      return handleApiError(error);
+    }
+  },
+
+  async adminListCategories(request: NextRequest) {
+    try {
+      await requireAdmin(request);
+      const categories = await catalogService.listCategories();
+      return ok(categories);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  },
+
+  async adminCreateCategory(request: NextRequest) {
+    try {
+      await requireAdmin(request);
+      const body = await request.json();
+      const input = createCategorySchema.parse(body);
+      const category = await catalogService.createCategory(input);
+      return created(category);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  },
+
+  async adminUpdateCategory(request: NextRequest, id: string) {
+    try {
+      await requireAdmin(request);
+      const body = await request.json();
+      const input = updateCategorySchema.parse(body);
+      const category = await catalogService.updateCategory(id, input);
+      return ok(category);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  },
+
+  async adminDeleteCategory(request: NextRequest, id: string) {
+    try {
+      await requireAdmin(request);
+      await catalogService.deleteCategory(id);
       return ok({ deleted: true, id });
     } catch (error) {
       return handleApiError(error);

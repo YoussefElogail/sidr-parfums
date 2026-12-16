@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect x="3" y="3" width="58" height="58" stroke="#B8965A" stroke-width="1.6"/>
+  <rect x="7" y="7" width="50" height="50" stroke="#B8965A" stroke-width="0.7" stroke-opacity="0.45"/>
+  <!-- Minimalist Perfumer Flacon & Sidr Botanical Leaf -->
+  <rect x="25" y="13" width="14" height="6" fill="#B8965A"/>
+  <rect x="28" y="19" width="8" height="3.5" fill="#141414" stroke="#B8965A" stroke-width="1"/>
+  <path d="M19 25.5C19 23.8431 20.3431 22.5 22 22.5H42C43.6569 22.5 45 23.8431 45 25.5V47C45 49.2091 43.2091 51 41 51H23C20.7909 51 19 49.2091 19 47V25.5Z" fill="#141414" stroke="#B8965A" stroke-width="1.5"/>
+  <!-- Sidr Botanical Star / Leaf Emblem -->
+  <path d="M32 28.5C33.2 33.4 35.6 35.8 40.5 37C35.6 38.2 33.2 40.6 32 45.5C30.8 40.6 28.4 38.2 23.5 37C28.4 35.8 30.8 33.4 32 28.5Z" fill="#B8965A"/>
+</svg>

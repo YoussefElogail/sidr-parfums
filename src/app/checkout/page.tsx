@@ -41,14 +41,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import {
+  createCheckoutFormSchema,
+  createPromoFormSchema,
+  formatZodFieldErrors,
+} from "@/lib/validators/client-forms";
 import { CartDrawer } from "@/components/storefront/CartDrawer";
 
 const DIAL_CODES = [
-  { code: "+20", country: "EG", label: "+20 (EG)" },
-  { code: "+966", country: "SA", label: "+966 (KSA)" },
-  { code: "+971", country: "AE", label: "+971 (UAE)" },
-  { code: "+965", country: "KW", label: "+965 (KW)" },
-  { code: "+974", country: "QA", label: "+974 (QA)" },
+  { code: "+20", country: "EG" },
+  { code: "+966", country: "SA" },
+  { code: "+971", country: "AE" },
+  { code: "+965", country: "KW" },
+  { code: "+974", country: "QA" },
 ];
 
 const COUNTRIES = [
@@ -98,8 +103,11 @@ interface FormErrors {
   customerName?: string;
   phoneLocal?: string;
   customerEmail?: string;
+  country?: string;
   city?: string;
   address?: string;
+  notes?: string;
+  instapayRef?: string;
 }
 
 export default function CheckoutPage() {
@@ -131,6 +139,7 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] =
     React.useState<PaymentMethodType>("COD");
   const [promoInput, setPromoInput] = React.useState(appliedPromoCode ?? "");
+  const [promoError, setPromoError] = React.useState<string | null>(null);
   const [errors, setErrors] = React.useState<FormErrors>({});
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -173,20 +182,34 @@ export default function CheckoutPage() {
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!promoInput.trim() || subtotalEgp <= 0) return;
+    const parsedPromo = createPromoFormSchema(locale).safeParse({
+      code: promoInput,
+    });
+    if (!parsedPromo.success) {
+      const promoErr =
+        formatZodFieldErrors(parsedPromo.error).code ??
+        t.validation.promoRequired;
+      setPromoError(promoErr);
+      toast.error(promoErr);
+      return;
+    }
+    setPromoError(null);
+    if (subtotalEgp <= 0) return;
 
     const res = await fetch("/api/coupons/validate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        code: promoInput.trim().toUpperCase(),
+        code: parsedPromo.data.code.toUpperCase(),
         subtotalEgp,
         currency,
       }),
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
-      toast.error(json?.error?.message ?? "Invalid promo code");
+      const msg = json?.error?.message ?? t.cart.promoError;
+      setPromoError(msg);
+      toast.error(msg);
       setAppliedPromo(null);
       return;
     }
@@ -197,32 +220,27 @@ export default function CheckoutPage() {
       discountValue: coupon.discountValue,
       minOrderAmount: coupon.minOrderAmount,
     });
-    toast.success(`${coupon.code} applied`);
+    setPromoError(null);
+    toast.success(t.cart.promoApplied.replace("{code}", coupon.code));
   };
 
   const validateForm = (): boolean => {
-    const nextErrors: FormErrors = {};
-    if (customerName.trim().length < 2) {
-      nextErrors.customerName = t.checkout.errName;
+    const parsed = createCheckoutFormSchema(locale).safeParse({
+      customerName,
+      phoneLocal,
+      customerEmail,
+      country,
+      city,
+      address,
+      notes,
+      instapayRef,
+    });
+    if (!parsed.success) {
+      setErrors(formatZodFieldErrors(parsed.error));
+      return false;
     }
-    const digits = phoneLocal.replace(/\D/g, "");
-    if (digits.length < 8 || digits.length > 14) {
-      nextErrors.phoneLocal = t.checkout.errPhone;
-    }
-    if (
-      customerEmail.trim().length > 0 &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())
-    ) {
-      nextErrors.customerEmail = t.checkout.errEmail;
-    }
-    if (city.trim().length < 2) {
-      nextErrors.city = t.checkout.errCity;
-    }
-    if (address.trim().length < 5) {
-      nextErrors.address = t.checkout.errAddress;
-    }
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+    setErrors({});
+    return true;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -232,11 +250,7 @@ export default function CheckoutPage() {
       return;
     }
     if (!validateForm()) {
-      toast.error(
-        locale === "ar"
-          ? "يرجى مراجعة الحقول المطلوبة"
-          : "Please check the highlighted fields"
-      );
+      toast.error(t.checkout.checkFieldsToast);
       return;
     }
 
@@ -278,7 +292,7 @@ export default function CheckoutPage() {
       const json = await res.json();
 
       if (!res.ok || !json.success) {
-        toast.error(json?.error?.message ?? "Could not place order");
+        toast.error(json?.error?.message ?? t.checkout.orderFailedToast);
         return;
       }
 
@@ -289,14 +303,21 @@ export default function CheckoutPage() {
       clearCart();
       router.push(`/orders/${json.data.order.orderNumber}?placed=1`);
     } catch {
-      toast.error("Network error while placing order");
+      toast.error(t.checkout.networkErrorToast);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const paymentOptions: Array<{
+  const enabledPayments = settings.siteConfig?.enabledPayments ?? {
+    COD: true,
+    INSTAPAY: true,
+    WHATSAPP: true,
+  };
+
+  const allPaymentOptions: Array<{
     id: PaymentMethodType;
+    enabled: boolean;
     title: string;
     desc: string;
     badge?: string;
@@ -304,6 +325,7 @@ export default function CheckoutPage() {
   }> = [
     {
       id: "COD",
+      enabled: enabledPayments.COD,
       title: t.checkout.codTitle,
       desc: t.checkout.codDesc,
       badge: t.checkout.mostPopular,
@@ -311,6 +333,7 @@ export default function CheckoutPage() {
     },
     {
       id: "INSTAPAY",
+      enabled: enabledPayments.INSTAPAY,
       title: t.checkout.instapayTitle,
       desc: t.checkout.instapayDesc,
       badge: t.checkout.instapayBadge,
@@ -318,11 +341,23 @@ export default function CheckoutPage() {
     },
     {
       id: "WHATSAPP",
+      enabled: enabledPayments.WHATSAPP,
       title: t.checkout.waTitle,
       desc: t.checkout.waDesc,
       icon: MessageCircle,
     },
   ];
+
+  const paymentOptions = allPaymentOptions.filter((o) => o.enabled);
+
+  React.useEffect(() => {
+    if (
+      paymentOptions.length > 0 &&
+      !paymentOptions.some((o) => o.id === paymentMethod)
+    ) {
+      setPaymentMethod(paymentOptions[0].id);
+    }
+  }, [paymentOptions, paymentMethod]);
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -342,9 +377,14 @@ export default function CheckoutPage() {
 
           <Link
             href="/"
-            className="font-editorial text-xl tracking-[0.14em] text-ink sm:text-2xl"
+            className="flex items-center gap-2 font-editorial text-xl tracking-[0.14em] text-ink sm:text-2xl"
           >
-            {brandName}
+            <img
+              src={settings.logoUrl || "/images/sidr-logo.svg"}
+              alt={brandName}
+              className="h-7 w-7 object-contain"
+            />
+            <span>{brandName}</span>
           </Link>
 
           <div className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
@@ -420,7 +460,11 @@ export default function CheckoutPage() {
                         <SelectContent>
                           {DIAL_CODES.map((d) => (
                             <SelectItem key={d.code} value={d.code}>
-                              {d.label}
+                              {
+                                t.dialCountries[
+                                  d.country as keyof typeof t.dialCountries
+                                ]
+                              }
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -779,9 +823,15 @@ export default function CheckoutPage() {
                   <div className="flex gap-2">
                     <Input
                       value={promoInput}
-                      onChange={(e) => setPromoInput(e.target.value)}
+                      onChange={(e) => {
+                        setPromoInput(e.target.value);
+                        if (promoError) setPromoError(null);
+                      }}
                       placeholder={t.cart.promoPlaceholder}
-                      className="text-xs uppercase"
+                      className={cn(
+                        "text-xs uppercase",
+                        promoError && "border-danger"
+                      )}
                     />
                     <Button
                       type="button"
@@ -791,6 +841,9 @@ export default function CheckoutPage() {
                       {t.cart.apply}
                     </Button>
                   </div>
+                  {promoError && (
+                    <p className="text-[11px] text-danger">{promoError}</p>
+                  )}
                   {appliedPromo && (
                     <div className="flex items-center justify-between border border-border bg-canvas px-3 py-1.5 text-[11px]">
                       <span

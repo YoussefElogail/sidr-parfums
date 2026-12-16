@@ -5,9 +5,13 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowUpRight,
+  FolderTree,
   LayoutDashboard,
   LogOut,
+  Mail,
+  MessageCircle,
   Package,
+  Pencil,
   Plus,
   Settings,
   ShoppingBag,
@@ -16,11 +20,23 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
-import { cn, formatCurrency } from "@/lib/utils";
+import {
+  cn,
+  formatCurrency,
+  localizeOrderStatus,
+  localizePaymentMethod,
+  localizeVariantLabel,
+} from "@/lib/utils";
+import {
+  createAdminCouponFormSchema,
+  createAdminLoginFormSchema,
+  formatZodFieldErrors,
+} from "@/lib/validators/client-forms";
 import { useStoreUI } from "@/store/use-store-ui";
 import type {
   AnalyticsDTO,
   CategoryDTO,
+  ContactMessageDTO,
   CouponDTO,
   CurrencyCode,
   OrderDTO,
@@ -29,13 +45,14 @@ import type {
 } from "@/types/store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -44,8 +61,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CategoryFormDialog } from "@/components/admin/CategoryFormDialog";
+import { ProductFormDialog } from "@/components/admin/ProductFormDialog";
+import { SiteSettingsForm } from "@/components/admin/SiteSettingsForm";
 
-type AdminTab = "overview" | "orders" | "products" | "coupons" | "settings";
+type AdminTab =
+  | "overview"
+  | "orders"
+  | "products"
+  | "categories"
+  | "coupons"
+  | "messages"
+  | "settings";
 
 const ORDER_STATUSES: OrderStatusType[] = [
   "NEW",
@@ -86,6 +113,9 @@ export default function AdminDashboardPage() {
 
   const [loginEmail, setLoginEmail] = React.useState("admin@sidrparfums.com");
   const [loginPassword, setLoginPassword] = React.useState("SidrAdmin2026!");
+  const [loginErrors, setLoginErrors] = React.useState<Record<string, string>>(
+    {}
+  );
   const [loggingIn, setLoggingIn] = React.useState(false);
 
   const [activeTab, setActiveTab] = React.useState<AdminTab>("overview");
@@ -94,26 +124,20 @@ export default function AdminDashboardPage() {
   const [products, setProducts] = React.useState<ProductDTO[]>([]);
   const [categories, setCategories] = React.useState<CategoryDTO[]>([]);
   const [coupons, setCoupons] = React.useState<CouponDTO[]>([]);
+  const [messages, setMessages] = React.useState<ContactMessageDTO[]>([]);
 
   const [orderSearch, setOrderSearch] = React.useState("");
   const [orderStatusFilter, setOrderStatusFilter] = React.useState<string>("");
 
-  // Add Product Dialog state
+  // Product Add/Edit modal
   const [productModalOpen, setProductModalOpen] = React.useState(false);
-  const [newProd, setNewProd] = React.useState({
-    categoryId: "cat-oud-oriental",
-    slug: "",
-    nameEn: "",
-    nameAr: "",
-    subtitleEn: "Oud • Amber • Musk",
-    subtitleAr: "عود • عنبر • مسك",
-    descriptionEn: "Small-batch luxury extrait de parfum.",
-    descriptionAr: "خلاصة عطر فاخرة بكميات محدودة.",
-    concentration: "Extrait de Parfum",
-    price50: "2900",
-    stock50: "15",
-    sku50: "",
-  });
+  const [editingProduct, setEditingProduct] =
+    React.useState<ProductDTO | null>(null);
+
+  // Category Add/Edit modal
+  const [categoryModalOpen, setCategoryModalOpen] = React.useState(false);
+  const [editingCategory, setEditingCategory] =
+    React.useState<CategoryDTO | null>(null);
 
   // Add Coupon Dialog state
   const [couponModalOpen, setCouponModalOpen] = React.useState(false);
@@ -121,52 +145,31 @@ export default function AdminDashboardPage() {
     code: "",
     discountType: "PERCENT" as "PERCENT" | "FIXED",
     discountValue: "15",
-    minOrderAmount: "1000",
+    minOrderAmount: "800",
   });
-
-  // Settings Form state
-  const [settingsForm, setSettingsForm] = React.useState({
-    brandNameEn: settings.brandNameEn,
-    brandNameAr: settings.brandNameAr,
-    announcementEn: settings.announcementEn,
-    announcementAr: settings.announcementAr,
-    whatsappNumber: settings.whatsappNumber,
-    instapayHandle: settings.instapayHandle ?? "sidrparfums@instapay",
-    freeShippingMin: String(settings.freeShippingMin),
-    egShipping: String(settings.shippingFees.EG ?? 95),
-    saShipping: String(settings.shippingFees.SA ?? 450),
-  });
-
-  React.useEffect(() => {
-    setSettingsForm({
-      brandNameEn: settings.brandNameEn,
-      brandNameAr: settings.brandNameAr,
-      announcementEn: settings.announcementEn,
-      announcementAr: settings.announcementAr,
-      whatsappNumber: settings.whatsappNumber,
-      instapayHandle: settings.instapayHandle ?? "sidrparfums@instapay",
-      freeShippingMin: String(settings.freeShippingMin),
-      egShipping: String(settings.shippingFees.EG ?? 95),
-      saShipping: String(settings.shippingFees.SA ?? 450),
-    });
-  }, [settings]);
+  const [couponErrors, setCouponErrors] = React.useState<
+    Record<string, string>
+  >({});
 
   const loadDashboardData = React.useCallback(async () => {
     try {
-      const [anRes, ordRes, prodRes, catRes, coupRes] = await Promise.all([
-        fetch("/api/admin/analytics"),
-        fetch("/api/admin/orders?limit=50"),
-        fetch("/api/admin/products?limit=50"),
-        fetch("/api/categories"),
-        fetch("/api/admin/coupons"),
-      ]);
+      const [anRes, ordRes, prodRes, catRes, coupRes, msgRes] =
+        await Promise.all([
+          fetch("/api/admin/analytics"),
+          fetch("/api/admin/orders?limit=50"),
+          fetch("/api/admin/products?limit=50"),
+          fetch("/api/categories"),
+          fetch("/api/admin/coupons"),
+          fetch("/api/admin/messages"),
+        ]);
 
-      const [an, ord, prod, cat, coup] = await Promise.all([
+      const [an, ord, prod, cat, coup, msg] = await Promise.all([
         anRes.json(),
         ordRes.json(),
         prodRes.json(),
         catRes.json(),
         coupRes.json(),
+        msgRes.json(),
       ]);
 
       if (an?.success) setAnalytics(an.data);
@@ -174,10 +177,11 @@ export default function AdminDashboardPage() {
       if (prod?.success) setProducts(prod.data);
       if (cat?.success) setCategories(cat.data);
       if (coup?.success) setCoupons(coup.data);
+      if (msg?.success) setMessages(msg.data);
     } catch {
-      toast.error("Failed to refresh dashboard data");
+      toast.error(t.admin.toastRefreshFailed);
     }
-  }, []);
+  }, [t.admin.toastRefreshFailed]);
 
   React.useEffect(() => {
     fetch("/api/admin/auth/me")
@@ -194,26 +198,34 @@ export default function AdminDashboardPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const schema = createAdminLoginFormSchema(locale);
+    const parsed = schema.safeParse({
+      email: loginEmail,
+      password: loginPassword,
+    });
+    if (!parsed.success) {
+      setLoginErrors(formatZodFieldErrors(parsed.error));
+      return;
+    }
+
+    setLoginErrors({});
     setLoggingIn(true);
     try {
       const res = await fetch("/api/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: loginEmail,
-          password: loginPassword,
-        }),
+        body: JSON.stringify(parsed.data),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(json?.error?.message ?? "Invalid credentials");
+        toast.error(json?.error?.message ?? t.admin.toastLoginFailed);
         return;
       }
       setAdminUser(json.data.admin);
-      toast.success("Welcome back to Sidr Admin");
+      toast.success(t.admin.toastWelcome);
       await loadDashboardData();
     } catch {
-      toast.error("Login request failed");
+      toast.error(t.admin.toastLoginFailed);
     } finally {
       setLoggingIn(false);
     }
@@ -222,7 +234,7 @@ export default function AdminDashboardPage() {
   const handleLogout = async () => {
     await fetch("/api/admin/auth/logout", { method: "POST" });
     setAdminUser(null);
-    toast.success("Signed out");
+    toast.success(t.admin.toastSignedOut);
   };
 
   const handleUpdateOrderStatus = async (
@@ -236,104 +248,66 @@ export default function AdminDashboardPage() {
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
-      toast.error("Could not update order status");
+      toast.error(t.admin.toastSaveFailed);
       return;
     }
-    toast.success(`Order ${json.data.orderNumber} → ${status}`);
-    loadDashboardData();
-  };
-
-  const handleCreateProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const slug =
-      newProd.slug.trim() ||
-      newProd.nameEn
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
-    const sku =
-      newProd.sku50.trim().toUpperCase() ||
-      `SDR-${slug.slice(0, 4).toUpperCase()}-${Math.floor(100 + Math.random() * 899)}`;
-
-    const res = await fetch("/api/admin/products", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        categoryId: newProd.categoryId,
-        slug,
-        nameEn: newProd.nameEn,
-        nameAr: newProd.nameAr || newProd.nameEn,
-        subtitleEn: newProd.subtitleEn,
-        subtitleAr: newProd.subtitleAr,
-        descriptionEn: newProd.descriptionEn,
-        descriptionAr: newProd.descriptionAr,
-        concentration: newProd.concentration,
-        badge: "New",
-        audience: "UNISEX",
-        images: ["/images/products/royal-oud-1.jpg"],
-        isFeatured: true,
-        isActive: true,
-        attributes: {
-          topNotesEn: ["Bergamot", "Saffron"],
-          topNotesAr: ["برغموت", "زعفران"],
-          heartNotesEn: ["Oud", "Rose"],
-          heartNotesAr: ["عود", "ورد"],
-          baseNotesEn: ["Amber", "Musk"],
-          baseNotesAr: ["عنبر", "مسك"],
-          longevityHours: 10,
-          sillageScore: 85,
-        },
-        variants: [
-          {
-            label: "50ml",
-            sku,
-            price: Number(newProd.price50),
-            stockQty: Number(newProd.stock50),
-            sortOrder: 1,
-          },
-        ],
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      toast.error(json?.error?.message ?? "Failed to create product");
-      return;
-    }
-    toast.success(`Created ${json.data.nameEn}`);
-    setProductModalOpen(false);
-    setNewProd({ ...newProd, slug: "", nameEn: "", nameAr: "", sku50: "" });
+    toast.success(
+      `${t.admin.toastOrderUpdated}: ${json.data.orderNumber} → ${localizeOrderStatus(status, locale)}`
+    );
     loadDashboardData();
   };
 
   const handleDeleteProduct = async (id: string, name: string) => {
     const res = await fetch(`/api/admin/products/${id}`, { method: "DELETE" });
     if (!res.ok) {
-      toast.error("Failed to delete product");
+      toast.error(t.admin.toastDeleteFailed);
       return;
     }
-    toast.success(`Deleted ${name}`);
+    toast.success(`${t.admin.toastProductDeleted}: ${name}`);
+    loadDashboardData();
+  };
+
+  const handleDeleteCategory = async (id: string, name: string) => {
+    const res = await fetch(`/api/admin/categories/${id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      toast.error(json?.error?.message ?? t.admin.toastDeleteFailed);
+      return;
+    }
+    toast.success(`${t.admin.toastCategoryDeleted}: ${name}`);
     loadDashboardData();
   };
 
   const handleCreateCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
+    const schema = createAdminCouponFormSchema(locale);
+    const parsed = schema.safeParse(newCoupon);
+    if (!parsed.success) {
+      setCouponErrors(formatZodFieldErrors(parsed.error));
+      toast.error(t.validation.checkFields);
+      return;
+    }
+
+    setCouponErrors({});
     const res = await fetch("/api/admin/coupons", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        code: newCoupon.code.toUpperCase(),
-        discountType: newCoupon.discountType,
-        discountValue: Number(newCoupon.discountValue),
-        minOrderAmount: Number(newCoupon.minOrderAmount),
+        code: parsed.data.code.toUpperCase(),
+        discountType: parsed.data.discountType,
+        discountValue: parsed.data.discountValue,
+        minOrderAmount: parsed.data.minOrderAmount,
         isActive: true,
       }),
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
-      toast.error(json?.error?.message ?? "Failed to create coupon");
+      toast.error(json?.error?.message ?? t.admin.toastSaveFailed);
       return;
     }
-    toast.success(`Coupon ${json.data.code} created`);
+    toast.success(`${t.admin.toastCouponCreated}: ${json.data.code}`);
     setCouponModalOpen(false);
     setNewCoupon({ ...newCoupon, code: "" });
     loadDashboardData();
@@ -346,7 +320,7 @@ export default function AdminDashboardPage() {
       body: JSON.stringify({ isActive: !coupon.isActive }),
     });
     if (res.ok) {
-      toast.success(`Coupon ${coupon.code} updated`);
+      toast.success(`${t.admin.toastCouponUpdated}: ${coupon.code}`);
       loadDashboardData();
     }
   };
@@ -354,44 +328,40 @@ export default function AdminDashboardPage() {
   const handleDeleteCoupon = async (id: string) => {
     const res = await fetch(`/api/admin/coupons/${id}`, { method: "DELETE" });
     if (res.ok) {
-      toast.success("Coupon deleted");
+      toast.success(t.admin.toastCouponDeleted);
       loadDashboardData();
     }
   };
 
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await fetch("/api/admin/settings", {
+  const handleToggleMessageRead = async (msg: ContactMessageDTO) => {
+    const res = await fetch(`/api/admin/messages/${msg.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        brandNameEn: settingsForm.brandNameEn,
-        brandNameAr: settingsForm.brandNameAr,
-        announcementEn: settingsForm.announcementEn,
-        announcementAr: settingsForm.announcementAr,
-        whatsappNumber: settingsForm.whatsappNumber.replace(/\D/g, ""),
-        instapayHandle: settingsForm.instapayHandle.trim(),
-        freeShippingMin: Number(settingsForm.freeShippingMin),
-        shippingFees: {
-          ...settings.shippingFees,
-          EG: Number(settingsForm.egShipping),
-          SA: Number(settingsForm.saShipping),
-        },
-      }),
+      body: JSON.stringify({ isRead: !msg.isRead }),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      toast.error(json?.error?.message ?? "Failed to save settings");
-      return;
+    if (res.ok) {
+      toast.success(t.admin.toastMessageUpdated);
+      loadDashboardData();
     }
-    setSettings(json.data);
-    toast.success("White-label settings updated live!");
   };
+
+  const handleDeleteMessage = async (id: string) => {
+    const res = await fetch(`/api/admin/messages/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      toast.success(t.admin.toastMessageDeleted);
+      loadDashboardData();
+    }
+  };
+
+  const logoSrc = settings.logoUrl || "/images/sidr-logo.svg";
+  const defaultThreshold =
+    settings.siteConfig?.defaultLowStockThreshold ?? 5;
+  const unreadMessagesCount = messages.filter((m) => !m.isRead).length;
 
   if (checkingAuth) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas">
-        <p className="font-editorial text-2xl text-ink">SIDR ADMIN...</p>
+        <p className="font-editorial text-2xl text-ink">{t.admin.brandTitle}...</p>
       </div>
     );
   }
@@ -399,54 +369,85 @@ export default function AdminDashboardPage() {
   if (!adminUser) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-        <div className="w-full max-w-md border border-border bg-surface p-8 sm:p-10">
-          <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold">
+        <Card className="w-full max-w-md bg-surface p-8 sm:p-10">
+          <div className="flex items-center justify-between">
+            <img src={logoSrc} alt={t.admin.brandTitle} className="h-9 w-9 object-contain" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setLocale(locale === "en" ? "ar" : "en")}
+            >
+              {locale === "en" ? "عربي | EN" : "EN | عربي"}
+            </Button>
+          </div>
+          <p className="mt-4 text-[10px] font-medium uppercase tracking-[0.18em] text-gold">
             {t.admin.brandSub}
           </p>
           <h1 className="mt-2 font-editorial text-3xl text-ink">
-            {t.admin.brandTitle}
+            {t.admin.loginTitle}
           </h1>
-          <p className="mt-2 text-xs text-ink-muted">
-            Sign in to manage orders, fragrances, coupons, and white-label store settings.
-          </p>
+          <p className="mt-2 text-xs text-ink-muted">{t.admin.loginSubtitle}</p>
 
-          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+          <form noValidate onSubmit={handleLogin} className="mt-6 space-y-4">
             <div>
-              <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
-                Email
-              </label>
+              <Label htmlFor="admin-email" className="mb-1.5">
+                {t.admin.emailLabel}
+              </Label>
               <Input
+                id="admin-email"
                 type="email"
-                required
                 value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
+                onChange={(e) => {
+                  setLoginEmail(e.target.value);
+                  if (loginErrors.email)
+                    setLoginErrors((p) => ({ ...p, email: "" }));
+                }}
+                dir="ltr"
+                className={cn(loginErrors.email && "border-danger")}
               />
+              {loginErrors.email && (
+                <p className="mt-1 text-[11px] text-danger">
+                  {loginErrors.email}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
-                Password
-              </label>
+              <Label htmlFor="admin-password" className="mb-1.5">
+                {t.admin.passwordLabel}
+              </Label>
               <Input
+                id="admin-password"
                 type="password"
-                required
                 value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
+                onChange={(e) => {
+                  setLoginPassword(e.target.value);
+                  if (loginErrors.password)
+                    setLoginErrors((p) => ({ ...p, password: "" }));
+                }}
+                dir="ltr"
+                className={cn(loginErrors.password && "border-danger")}
               />
+              {loginErrors.password && (
+                <p className="mt-1 text-[11px] text-danger">
+                  {loginErrors.password}
+                </p>
+              )}
             </div>
 
             <Button type="submit" size="lg" disabled={loggingIn} className="w-full">
-              {loggingIn ? "Signing In..." : "Sign In to Atelier Admin"}
+              {loggingIn ? t.admin.signingIn : t.admin.signInBtn}
             </Button>
           </form>
 
           <div className="mt-6 flex items-center justify-between border-t border-border pt-4 text-xs text-ink-muted">
-            <span>Demo: admin@sidrparfums.com</span>
+            <span>{t.admin.demoCredentialsHint}</span>
             <Link href="/" className="underline hover:text-ink">
-              Back to Store
+              {t.admin.backToStore}
             </Link>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -476,22 +477,32 @@ export default function AdminDashboardPage() {
       badge: analytics?.newOrdersCount,
     },
     { id: "products", label: t.admin.products, Icon: Package },
+    { id: "categories", label: t.admin.categories, Icon: FolderTree },
     { id: "coupons", label: t.admin.coupons, Icon: Tag },
+    {
+      id: "messages",
+      label: t.admin.messages,
+      Icon: Mail,
+      badge: unreadMessagesCount,
+    },
     { id: "settings", label: t.admin.settings, Icon: Settings },
   ];
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink lg:flex-row">
       {/* Sidebar */}
-      <aside className="flex w-full flex-col justify-between border-b border-border bg-surface-pure lg:w-64 lg:border-b-0 lg:border-e">
+      <aside className="flex w-full shrink-0 flex-col justify-between border-b border-border bg-surface-pure lg:w-64 lg:border-b-0 lg:border-e">
         <div>
-          <div className="border-b border-border px-6 py-6">
-            <p className="font-editorial text-2xl tracking-[0.08em] text-ink">
-              {t.admin.brandTitle}
-            </p>
-            <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.18em] text-ink-muted">
-              {t.admin.brandSub}
-            </p>
+          <div className="flex items-center gap-3 border-b border-border px-6 py-5">
+            <img src={logoSrc} alt={t.admin.brandTitle} className="h-9 w-9 object-contain" />
+            <div>
+              <p className="font-editorial text-xl tracking-[0.06em] text-ink">
+                {t.admin.brandTitle}
+              </p>
+              <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-ink-muted">
+                {t.admin.brandSub}
+              </p>
+            </div>
           </div>
 
           <nav className="flex flex-wrap gap-1 p-3 lg:flex-col">
@@ -532,7 +543,7 @@ export default function AdminDashboardPage() {
           </nav>
         </div>
 
-        <div className="hidden border-t border-border p-5 lg:block space-y-3">
+        <div className="hidden space-y-3 border-t border-border p-5 lg:block">
           <button
             type="button"
             onClick={handleLogout}
@@ -541,14 +552,20 @@ export default function AdminDashboardPage() {
             <LogOut className="h-3.5 w-3.5" />
             {t.admin.logout}
           </button>
-          <p className="text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+          <a
+            href="https://north-code-web.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-ink-muted hover:text-gold"
+          >
             {t.admin.poweredBy}
-          </p>
+            <ArrowUpRight className="h-3 w-3 text-gold" />
+          </a>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-5 sm:p-8 lg:p-10">
+      <main className="min-w-0 flex-1 p-5 sm:p-8 lg:p-10">
         {/* Top Header */}
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
           <div>
@@ -556,7 +573,8 @@ export default function AdminDashboardPage() {
               {navItems.find((i) => i.id === activeTab)?.label}
             </h1>
             <p className="mt-1 text-xs text-ink-muted">
-              {settings.brandNameEn} • {adminUser.email}
+              {locale === "ar" ? settings.brandNameAr : settings.brandNameEn} •{" "}
+              {adminUser.email}
             </p>
           </div>
 
@@ -585,19 +603,38 @@ export default function AdminDashboardPage() {
               size="sm"
               onClick={() => setLocale(locale === "en" ? "ar" : "en")}
             >
-              {locale === "en" ? "EN | AR" : "AR | EN"}
+              {locale === "en" ? "EN | عربي" : "عربي | EN"}
             </Button>
 
-            <Button type="button" size="md" onClick={() => setProductModalOpen(true)}>
-              {t.admin.addFragrance}
-            </Button>
+            {activeTab === "categories" ? (
+              <Button
+                type="button"
+                size="md"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCategoryModalOpen(true);
+                }}
+              >
+                {t.admin.addCategory}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="md"
+                onClick={() => {
+                  setEditingProduct(null);
+                  setProductModalOpen(true);
+                }}
+              >
+                {t.admin.addFragrance}
+              </Button>
+            )}
           </div>
         </div>
 
         {/* OVERVIEW TAB */}
         {activeTab === "overview" && analytics && (
           <div className="space-y-8">
-            {/* 4 KPI Cards */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="border border-border bg-surface-pure p-5">
                 <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted">
@@ -612,7 +649,10 @@ export default function AdminDashboardPage() {
                   )}
                 </p>
                 <p className="mt-1 text-[11px] text-ink-muted">
-                  {analytics.totalOrders} total orders
+                  {t.admin.totalOrdersCount.replace(
+                    "{count}",
+                    String(analytics.totalOrders)
+                  )}
                 </p>
               </div>
 
@@ -624,7 +664,7 @@ export default function AdminDashboardPage() {
                   {analytics.newOrdersCount}
                 </p>
                 <p className="mt-1 text-[11px] text-ink-muted">
-                  Awaiting dispatch
+                  {t.admin.awaitingDispatch}
                 </p>
               </div>
 
@@ -636,7 +676,7 @@ export default function AdminDashboardPage() {
                   {analytics.conversionRate}%
                 </p>
                 <p className="mt-1 text-[11px] text-ink-muted">
-                  Avg order:{" "}
+                  {t.admin.avgOrder}:{" "}
                   {formatCurrency(
                     analytics.averageOrderValueEgp,
                     currency,
@@ -654,17 +694,27 @@ export default function AdminDashboardPage() {
                   <AlertTriangle className="h-4 w-4 text-gold" />
                 </div>
                 <p className="mt-2 font-editorial text-3xl text-ink">
-                  {analytics.lowStockVariants.length} Variants
+                  {t.admin.variantsCount.replace(
+                    "{count}",
+                    String(analytics.lowStockVariants.length)
+                  )}
                 </p>
                 <p className="mt-1 line-clamp-1 text-[11px] text-gold">
                   {analytics.lowStockVariants[0]
-                    ? `${analytics.lowStockVariants[0].productNameEn} (${analytics.lowStockVariants[0].stockQty} left)`
-                    : "All variants stocked"}
+                    ? `${locale === "ar" ? analytics.lowStockVariants[0].productNameAr : analytics.lowStockVariants[0].productNameEn} — ${t.admin.leftQty
+                        .replace(
+                          "{count}",
+                          String(analytics.lowStockVariants[0].stockQty)
+                        )
+                        .replace(
+                          "{min}",
+                          String(analytics.lowStockVariants[0].lowStockThreshold)
+                        )}`
+                    : t.admin.allStocked}
                 </p>
               </div>
             </div>
 
-            {/* 2-Col Content: Recent Orders + Top Fragrances */}
             <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
               <div className="border border-border bg-surface-pure p-6 xl:col-span-8">
                 <div className="mb-4 flex items-center justify-between">
@@ -676,7 +726,7 @@ export default function AdminDashboardPage() {
                     onClick={() => setActiveTab("orders")}
                     className="text-[11px] uppercase tracking-[0.12em] text-ink underline underline-offset-4 hover:text-gold"
                   >
-                    View All
+                    {t.admin.viewAll}
                   </button>
                 </div>
 
@@ -684,25 +734,25 @@ export default function AdminDashboardPage() {
                   <table className="w-full min-w-[680px] text-start text-xs">
                     <thead>
                       <tr className="border-b border-border text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
-                        <th className="py-3 pe-4 text-start">Order #</th>
-                        <th className="py-3 pe-4 text-start">Customer</th>
-                        <th className="py-3 pe-4 text-start">City</th>
-                        <th className="py-3 pe-4 text-start">Total</th>
-                        <th className="py-3 pe-4 text-start">Payment</th>
-                        <th className="py-3 text-start">Status</th>
+                        <th className="py-3 pe-4 text-start">{t.admin.colOrder}</th>
+                        <th className="py-3 pe-4 text-start">{t.admin.colCustomer}</th>
+                        <th className="py-3 pe-4 text-start">{t.admin.colCity}</th>
+                        <th className="py-3 pe-4 text-start">{t.admin.colTotal}</th>
+                        <th className="py-3 pe-4 text-start">{t.admin.colPayment}</th>
+                        <th className="py-3 text-start">{t.admin.colStatus}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {analytics.recentOrders.map((ord) => (
                         <tr key={ord.id}>
-                          <td className="py-3.5 pe-4 font-medium whitespace-nowrap">
+                          <td className="whitespace-nowrap py-3.5 pe-4 font-medium">
                             #{ord.orderNumber}
                           </td>
                           <td className="py-3.5 pe-4">{ord.customerName}</td>
                           <td className="py-3.5 pe-4 text-ink-muted">
                             {ord.city}
                           </td>
-                          <td className="py-3.5 pe-4 whitespace-nowrap font-medium">
+                          <td className="whitespace-nowrap py-3.5 pe-4 font-medium">
                             {formatCurrency(
                               ord.total,
                               currency,
@@ -711,11 +761,11 @@ export default function AdminDashboardPage() {
                             )}
                           </td>
                           <td className="py-3.5 pe-4 text-ink-muted">
-                            {ord.paymentMethod}
+                            {localizePaymentMethod(ord.paymentMethod, locale)}
                           </td>
-                          <td className="py-3.5 whitespace-nowrap">
+                          <td className="whitespace-nowrap py-3.5">
                             <Badge variant={statusBadgeVariant(ord.status)}>
-                              {ord.status}
+                              {localizeOrderStatus(ord.status, locale)}
                             </Badge>
                           </td>
                         </tr>
@@ -749,7 +799,10 @@ export default function AdminDashboardPage() {
                           </p>
                         </div>
                         <span className="text-xs font-medium text-ink">
-                          {tp.unitsSold} sold
+                          {t.admin.soldUnits.replace(
+                            "{count}",
+                            String(tp.unitsSold)
+                          )}
                         </span>
                       </div>
                     ))}
@@ -758,16 +811,16 @@ export default function AdminDashboardPage() {
 
                 <div className="border border-border bg-surface p-6">
                   <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-gold">
-                    STOREFRONT IDENTITY
+                    {t.admin.brandSub}
                   </p>
                   <h3 className="mt-1 font-editorial text-2xl text-ink">
                     {t.admin.brandThemeCard}
                   </h3>
-                  <p className="mt-2 text-xs text-ink-muted">
-                    WhatsApp Concierge: +{settings.whatsappNumber}
+                  <p className="mt-2 text-xs text-ink-muted" dir="ltr">
+                    {t.contact.whatsappLabel}: +{settings.whatsappNumber}
                   </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    InstaPay IPA: {settings.instapayHandle}
+                  <p className="mt-1 text-xs text-ink-muted" dir="ltr">
+                    {t.admin.instapayHandleLabel}: {settings.instapayHandle}
                   </p>
                   <Button
                     type="button"
@@ -776,7 +829,7 @@ export default function AdminDashboardPage() {
                     onClick={() => setActiveTab("settings")}
                     className="mt-4 w-full"
                   >
-                    Configure White-Label Settings
+                    {t.admin.configureSettings}
                   </Button>
                 </div>
               </div>
@@ -791,7 +844,7 @@ export default function AdminDashboardPage() {
               <Input
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
-                placeholder="Search order #, customer, city..."
+                placeholder={t.admin.searchOrdersPlaceholder}
                 className="max-w-xs"
               />
               <Select
@@ -799,15 +852,16 @@ export default function AdminDashboardPage() {
                 onValueChange={(val) =>
                   setOrderStatusFilter(val === "ALL" ? "" : val)
                 }
+                dir={locale === "ar" ? "rtl" : "ltr"}
               >
                 <SelectTrigger className="w-[180px] text-xs uppercase tracking-[0.1em]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value="ALL">{t.admin.allStatuses}</SelectItem>
                   {ORDER_STATUSES.map((s) => (
                     <SelectItem key={s} value={s}>
-                      {s}
+                      {localizeOrderStatus(s, locale)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -818,18 +872,19 @@ export default function AdminDashboardPage() {
               <table className="w-full min-w-[780px] text-start text-xs">
                 <thead>
                   <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                    <th className="py-3 pe-4 text-start">Order #</th>
-                    <th className="py-3 pe-4 text-start">Customer</th>
-                    <th className="py-3 pe-4 text-start">Items</th>
-                    <th className="py-3 pe-4 text-start">Total</th>
-                    <th className="py-3 pe-4 text-start">Status</th>
-                    <th className="py-3 text-start">Update</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colOrder}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colCustomer}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colItems}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colTotal}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colPayment}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colStatus}</th>
+                    <th className="py-3 text-start">{t.admin.colUpdate}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filteredOrders.map((ord) => (
                     <tr key={ord.id}>
-                      <td className="py-3.5 pe-4 font-medium whitespace-nowrap">
+                      <td className="whitespace-nowrap py-3.5 pe-4 font-medium">
                         #{ord.orderNumber}
                       </td>
                       <td className="py-3.5 pe-4">
@@ -842,11 +897,11 @@ export default function AdminDashboardPage() {
                         {ord.items
                           .map(
                             (i) =>
-                              `${i.productNameSnapshot} (${i.variantLabelSnapshot}) ×${i.quantity}`
+                              `${i.productNameSnapshot} (${localizeVariantLabel(i.variantLabelSnapshot, locale)}) ×${i.quantity}`
                           )
                           .join(", ")}
                       </td>
-                      <td className="py-3.5 pe-4 whitespace-nowrap font-medium">
+                      <td className="whitespace-nowrap py-3.5 pe-4 font-medium">
                         {formatCurrency(
                           ord.total,
                           currency,
@@ -854,12 +909,15 @@ export default function AdminDashboardPage() {
                           locale
                         )}
                       </td>
-                      <td className="py-3.5 pe-4 whitespace-nowrap">
+                      <td className="whitespace-nowrap py-3.5 pe-4 text-ink-muted">
+                        {localizePaymentMethod(ord.paymentMethod, locale)}
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pe-4">
                         <Badge variant={statusBadgeVariant(ord.status)}>
-                          {ord.status}
+                          {localizeOrderStatus(ord.status, locale)}
                         </Badge>
                       </td>
-                      <td className="py-3.5 whitespace-nowrap">
+                      <td className="whitespace-nowrap py-3.5">
                         <Select
                           value={ord.status}
                           onValueChange={(val) =>
@@ -868,14 +926,15 @@ export default function AdminDashboardPage() {
                               val as OrderStatusType
                             )
                           }
+                          dir={locale === "ar" ? "rtl" : "ltr"}
                         >
-                          <SelectTrigger className="h-8 w-[135px] px-2.5 text-[11px]">
+                          <SelectTrigger className="h-8 w-[145px] px-2.5 text-[11px]">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
                             {ORDER_STATUSES.map((s) => (
                               <SelectItem key={s} value={s}>
-                                {s}
+                                {localizeOrderStatus(s, locale)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -893,13 +952,15 @@ export default function AdminDashboardPage() {
         {activeTab === "products" && (
           <div className="border border-border bg-surface-pure p-6">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-start text-xs">
+              <table className="w-full min-w-[820px] text-start text-xs">
                 <thead>
                   <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                    <th className="py-3 pe-4 text-start">Fragrance</th>
-                    <th className="py-3 pe-4 text-start">Family</th>
-                    <th className="py-3 pe-4 text-start">Variants & Stock</th>
-                    <th className="py-3 text-end">Actions</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colFragrance}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colFamily}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colAudience}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colVariants}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colSales}</th>
+                    <th className="py-3 text-end">{t.admin.colActions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -914,39 +975,190 @@ export default function AdminDashboardPage() {
                           />
                           <div>
                             <p className="font-editorial text-lg text-ink">
-                              {prod.nameEn}
+                              {locale === "ar" ? prod.nameAr : prod.nameEn}
                             </p>
                             <p className="text-[11px] text-ink-muted">
-                              {prod.nameAr}
+                              {locale === "ar" ? prod.nameEn : prod.nameAr}
                             </p>
                           </div>
                         </div>
                       </td>
                       <td className="py-3.5 pe-4 text-ink-muted">
-                        {prod.categoryNameEn}
+                        {locale === "ar"
+                          ? prod.categoryNameAr
+                          : prod.categoryNameEn}
+                      </td>
+                      <td className="py-3.5 pe-4">
+                        <Badge variant="outline">
+                          {t.shop.audiences[prod.audience]}
+                        </Badge>
                       </td>
                       <td className="py-3.5 pe-4">
                         <div className="flex flex-wrap gap-1.5">
-                          {prod.variants.map((v) => (
-                            <Badge
-                              key={v.id}
-                              variant={v.stockQty <= 5 ? "gold" : "outline"}
-                            >
-                              {v.label}: {v.price} EGP ({v.stockQty})
-                            </Badge>
-                          ))}
+                          {prod.variants.map((v) => {
+                            const threshold =
+                              v.lowStockThreshold ?? defaultThreshold;
+                            const isLow = v.stockQty <= threshold;
+                            return (
+                              <Badge
+                                key={v.id}
+                                variant={isLow ? "gold" : "outline"}
+                              >
+                                {localizeVariantLabel(v.label, locale)}:{" "}
+                                {formatCurrency(
+                                  v.price,
+                                  currency,
+                                  settings.currencyRates,
+                                  locale
+                                )}{" "}
+                                ({v.stockQty}/{threshold})
+                              </Badge>
+                            );
+                          })}
                         </div>
                       </td>
-                      <td className="py-3.5 text-end">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDeleteProduct(prod.id, prod.nameEn)}
-                          className="text-danger hover:bg-danger/10"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                      <td className="whitespace-nowrap py-3.5 pe-4 font-medium text-ink">
+                        {t.admin.soldUnits.replace(
+                          "{count}",
+                          String(prod.soldCount ?? 0)
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 text-end">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setEditingProduct(prod);
+                              setProductModalOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              handleDeleteProduct(
+                                prod.id,
+                                locale === "ar" ? prod.nameAr : prod.nameEn
+                              )
+                            }
+                            className="text-danger hover:bg-danger/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* CATEGORIES TAB */}
+        {activeTab === "categories" && (
+          <div className="border border-border bg-surface-pure p-6">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-ink-muted">
+                {t.admin.manageCategoriesDesc}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCategoryModalOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {t.admin.addCategory}
+              </Button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-start text-xs">
+                <thead>
+                  <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                    <th className="py-3 pe-4 text-start">
+                      {t.admin.colCategoryName}
+                    </th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colSlug}</th>
+                    <th className="py-3 pe-4 text-start">
+                      {t.admin.colProductsCount}
+                    </th>
+                    <th className="py-3 pe-4 text-start">
+                      {t.admin.colSortOrder}
+                    </th>
+                    <th className="py-3 text-end">{t.admin.colActions}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {categories.map((cat) => (
+                    <tr key={cat.id}>
+                      <td className="py-3.5 pe-4">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={
+                              cat.imageUrl ||
+                              "/images/categories/oud-oriental.jpg"
+                            }
+                            alt={cat.nameEn}
+                            className="h-11 w-11 border border-border bg-surface object-cover"
+                          />
+                          <div>
+                            <p className="font-editorial text-lg text-ink">
+                              {locale === "ar" ? cat.nameAr : cat.nameEn}
+                            </p>
+                            <p className="text-[11px] text-ink-muted">
+                              {locale === "ar" ? cat.nameEn : cat.nameAr}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 pe-4 font-mono text-[11px] text-ink-muted">
+                        {cat.slug}
+                      </td>
+                      <td className="py-3.5 pe-4">
+                        <Badge variant="outline">
+                          {cat.productCount ??
+                            products.filter((p) => p.categoryId === cat.id)
+                              .length}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 pe-4">{cat.sortOrder}</td>
+                      <td className="whitespace-nowrap py-3.5 text-end">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setEditingCategory(cat);
+                              setCategoryModalOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              handleDeleteCategory(
+                                cat.id,
+                                locale === "ar" ? cat.nameAr : cat.nameEn
+                              )
+                            }
+                            className="text-danger hover:bg-danger/10"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -959,17 +1171,20 @@ export default function AdminDashboardPage() {
         {/* COUPONS TAB */}
         {activeTab === "coupons" && (
           <div className="border border-border bg-surface-pure p-6">
-            <div className="mb-5 flex items-center justify-between">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-ink-muted">
-                Manage live promo codes validated server-side during checkout.
+                {t.admin.manageCouponsDesc}
               </p>
               <Button
                 type="button"
                 size="sm"
-                onClick={() => setCouponModalOpen(true)}
+                onClick={() => {
+                  setCouponErrors({});
+                  setCouponModalOpen(true);
+                }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                New Coupon
+                {t.admin.newCoupon}
               </Button>
             </div>
 
@@ -977,12 +1192,12 @@ export default function AdminDashboardPage() {
               <table className="w-full min-w-[600px] text-start text-xs">
                 <thead>
                   <tr className="border-b border-border text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                    <th className="py-3 pe-4 text-start">Code</th>
-                    <th className="py-3 pe-4 text-start">Discount</th>
-                    <th className="py-3 pe-4 text-start">Min Order</th>
-                    <th className="py-3 pe-4 text-start">Used</th>
-                    <th className="py-3 pe-4 text-start">Status</th>
-                    <th className="py-3 text-end">Actions</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colCode}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colDiscount}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colMinOrder}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colUsed}</th>
+                    <th className="py-3 pe-4 text-start">{t.admin.colStatus}</th>
+                    <th className="py-3 text-end">{t.admin.colActions}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -994,9 +1209,21 @@ export default function AdminDashboardPage() {
                       <td className="py-3.5 pe-4">
                         {c.discountType === "PERCENT"
                           ? `${c.discountValue}%`
-                          : `${c.discountValue} EGP`}
+                          : formatCurrency(
+                              c.discountValue,
+                              currency,
+                              settings.currencyRates,
+                              locale
+                            )}
                       </td>
-                      <td className="py-3.5 pe-4">{c.minOrderAmount} EGP</td>
+                      <td className="py-3.5 pe-4">
+                        {formatCurrency(
+                          c.minOrderAmount,
+                          currency,
+                          settings.currencyRates,
+                          locale
+                        )}
+                      </td>
                       <td className="py-3.5 pe-4">{c.usedCount}</td>
                       <td className="py-3.5 pe-4">
                         <button
@@ -1004,7 +1231,9 @@ export default function AdminDashboardPage() {
                           onClick={() => handleToggleCoupon(c)}
                         >
                           <Badge variant={c.isActive ? "gold" : "muted"}>
-                            {c.isActive ? "ACTIVE" : "PAUSED"}
+                            {c.isActive
+                              ? t.admin.activeBadge
+                              : t.admin.pausedBadge}
                           </Badge>
                         </button>
                       </td>
@@ -1027,260 +1256,160 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* SETTINGS TAB */}
+        {/* MESSAGES TAB */}
+        {activeTab === "messages" && (
+          <div className="space-y-4">
+            {messages.length === 0 ? (
+              <Card className="bg-surface-pure p-10 text-center text-xs text-ink-muted">
+                {t.admin.messagesEmpty}
+              </Card>
+            ) : (
+              messages.map((msg) => {
+                const cleanMsgPhone = (msg.phone || "").replace(/\D/g, "");
+                return (
+                  <Card
+                    key={msg.id}
+                    className={cn(
+                      "bg-surface-pure p-6 transition-colors",
+                      !msg.isRead && "border-gold/60 bg-gold-soft/15"
+                    )}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <h3 className="font-editorial text-xl text-ink">
+                            {msg.name}
+                          </h3>
+                          <Badge variant={msg.isRead ? "outline" : "gold"}>
+                            {msg.isRead ? t.admin.readBadge : t.admin.unreadBadge}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-ink-muted">
+                          {msg.email}
+                          {msg.phone ? ` • ${msg.phone}` : ""} •{" "}
+                          {new Date(msg.createdAt).toLocaleDateString(
+                            locale === "ar" ? "ar-EG" : "en-US"
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleToggleMessageRead(msg)}
+                        >
+                          {msg.isRead ? t.admin.markUnread : t.admin.markRead}
+                        </Button>
+                        {cleanMsgPhone && (
+                          <Button asChild variant="outline" size="sm">
+                            <a
+                              href={`https://wa.me/${cleanMsgPhone}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5 text-gold" />
+                              {t.admin.replyWhatsapp}
+                            </a>
+                          </Button>
+                        )}
+                        <Button asChild variant="outline" size="sm">
+                          <a href={`mailto:${msg.email}`}>
+                            <Mail className="h-3.5 w-3.5" />
+                            {t.admin.replyEmail}
+                          </a>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-danger"
+                          onClick={() => handleDeleteMessage(msg.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {msg.subject && (
+                      <p className="mt-3 text-xs font-medium text-ink">
+                        {msg.subject}
+                      </p>
+                    )}
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-muted">
+                      {msg.message}
+                    </p>
+                  </Card>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* SITE SETTINGS TAB (Full Width) */}
         {activeTab === "settings" && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="max-w-3xl space-y-6 border border-border bg-surface-pure p-6 sm:p-8"
-          >
-            <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-gold">
-                NORTH CODE WHITE-LABEL ENGINE
-              </p>
-              <h2 className="mt-1 font-editorial text-2xl text-ink">
-                Live Storefront Configuration
-              </h2>
-              <p className="mt-1 text-xs text-ink-muted">
-                Changes saved here immediately update the storefront header, announcements, WhatsApp concierge link, and shipping calculation.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  Brand Name (English)
-                </label>
-                <Input
-                  value={settingsForm.brandNameEn}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      brandNameEn: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  Brand Name (Arabic)
-                </label>
-                <Input
-                  value={settingsForm.brandNameAr}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      brandNameAr: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  Top Announcement (EN)
-                </label>
-                <Input
-                  value={settingsForm.announcementEn}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      announcementEn: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  Top Announcement (AR)
-                </label>
-                <Input
-                  value={settingsForm.announcementAr}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      announcementAr: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5">
-                  WhatsApp Concierge Number
-                </Label>
-                <Input
-                  value={settingsForm.whatsappNumber}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      whatsappNumber: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5">
-                  InstaPay Handle (IPA)
-                </Label>
-                <Input
-                  value={settingsForm.instapayHandle}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      instapayHandle: e.target.value,
-                    })
-                  }
-                  placeholder="sidrparfums@instapay"
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5">
-                  Free Shipping Threshold (EGP)
-                </Label>
-                <Input
-                  type="number"
-                  value={settingsForm.freeShippingMin}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      freeShippingMin: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  Egypt Shipping Fee (EGP)
-                </label>
-                <Input
-                  type="number"
-                  value={settingsForm.egShipping}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      egShipping: e.target.value,
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  GCC / KSA Shipping Fee (EGP)
-                </label>
-                <Input
-                  type="number"
-                  value={settingsForm.saShipping}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      saShipping: e.target.value,
-                    })
-                  }
-                />
-              </div>
-            </div>
-
-            <Button type="submit" size="lg">
-              Save White-Label Settings
-            </Button>
-          </form>
+          <SiteSettingsForm
+            locale={locale}
+            settings={settings}
+            onUpdated={(next) => setSettings(next)}
+          />
         )}
       </main>
 
-      {/* Add Product Dialog */}
-      <Dialog open={productModalOpen} onOpenChange={setProductModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Fragrance</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateProduct} className="space-y-3.5">
-            <div>
-              <Label className="mb-1.5">Category</Label>
-              <Select
-                value={newProd.categoryId}
-                onValueChange={(val) =>
-                  setNewProd({ ...newProd, categoryId: val })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.nameEn}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                required
-                placeholder="Name (EN) e.g. Velvet Oud"
-                value={newProd.nameEn}
-                onChange={(e) =>
-                  setNewProd({ ...newProd, nameEn: e.target.value })
-                }
-              />
-              <Input
-                required
-                placeholder="Name (AR) e.g. عود مخملي"
-                value={newProd.nameAr}
-                onChange={(e) =>
-                  setNewProd({ ...newProd, nameAr: e.target.value })
-                }
-              />
-            </div>
-            <Textarea
-              required
-              placeholder="Description (EN)"
-              value={newProd.descriptionEn}
-              onChange={(e) =>
-                setNewProd({ ...newProd, descriptionEn: e.target.value })
-              }
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                required
-                type="number"
-                placeholder="50ml Price (EGP)"
-                value={newProd.price50}
-                onChange={(e) =>
-                  setNewProd({ ...newProd, price50: e.target.value })
-                }
-              />
-              <Input
-                required
-                type="number"
-                placeholder="Stock Qty"
-                value={newProd.stock50}
-                onChange={(e) =>
-                  setNewProd({ ...newProd, stock50: e.target.value })
-                }
-              />
-            </div>
-            <Button type="submit" size="lg" className="w-full">
-              Publish Fragrance
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* Add / Edit Fragrance Dialog */}
+      <ProductFormDialog
+        open={productModalOpen}
+        onOpenChange={setProductModalOpen}
+        locale={locale}
+        categories={categories}
+        editingProduct={editingProduct}
+        defaultLowStockThreshold={defaultThreshold}
+        onSaved={loadDashboardData}
+      />
+
+      {/* Add / Edit Category Dialog */}
+      <CategoryFormDialog
+        open={categoryModalOpen}
+        onOpenChange={setCategoryModalOpen}
+        locale={locale}
+        editingCategory={editingCategory}
+        nextSortOrder={categories.length + 1}
+        onSaved={loadDashboardData}
+      />
 
       {/* Add Coupon Dialog */}
       <Dialog open={couponModalOpen} onOpenChange={setCouponModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create Promo Code</DialogTitle>
+            <DialogTitle>{t.admin.createPromoTitle}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleCreateCoupon} className="space-y-4">
-            <Input
-              required
-              placeholder="Code (e.g. VIP20)"
-              value={newCoupon.code}
-              onChange={(e) =>
-                setNewCoupon({ ...newCoupon, code: e.target.value.toUpperCase() })
-              }
-              className="uppercase"
-            />
+          <form noValidate onSubmit={handleCreateCoupon} className="space-y-4">
+            <div>
+              <Input
+                placeholder={t.admin.couponCodePlaceholder}
+                value={newCoupon.code}
+                onChange={(e) => {
+                  setNewCoupon({
+                    ...newCoupon,
+                    code: e.target.value.toUpperCase(),
+                  });
+                  if (couponErrors.code)
+                    setCouponErrors((p) => ({ ...p, code: "" }));
+                }}
+                dir="ltr"
+                className={cn(
+                  "uppercase",
+                  couponErrors.code && "border-danger"
+                )}
+              />
+              {couponErrors.code && (
+                <p className="mt-1 text-[11px] text-danger">
+                  {couponErrors.code}
+                </p>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <Select
                 value={newCoupon.discountType}
@@ -1290,36 +1419,69 @@ export default function AdminDashboardPage() {
                     discountType: val as "PERCENT" | "FIXED",
                   })
                 }
+                dir={locale === "ar" ? "rtl" : "ltr"}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="PERCENT">Percent (%)</SelectItem>
-                  <SelectItem value="FIXED">Fixed (EGP)</SelectItem>
+                  <SelectItem value="PERCENT">
+                    {t.admin.couponPercent}
+                  </SelectItem>
+                  <SelectItem value="FIXED">{t.admin.couponFixed}</SelectItem>
                 </SelectContent>
               </Select>
-              <Input
-                required
-                type="number"
-                placeholder="Value"
-                value={newCoupon.discountValue}
-                onChange={(e) =>
-                  setNewCoupon({ ...newCoupon, discountValue: e.target.value })
-                }
-              />
+              <div>
+                <Input
+                  type="number"
+                  placeholder={t.admin.couponValuePlaceholder}
+                  value={newCoupon.discountValue}
+                  onChange={(e) => {
+                    setNewCoupon({
+                      ...newCoupon,
+                      discountValue: e.target.value,
+                    });
+                    if (couponErrors.discountValue)
+                      setCouponErrors((p) => ({ ...p, discountValue: "" }));
+                  }}
+                  className={cn(
+                    couponErrors.discountValue && "border-danger"
+                  )}
+                />
+                {couponErrors.discountValue && (
+                  <p className="mt-1 text-[11px] text-danger">
+                    {couponErrors.discountValue}
+                  </p>
+                )}
+              </div>
             </div>
-            <Input
-              required
-              type="number"
-              placeholder="Min Order (EGP)"
-              value={newCoupon.minOrderAmount}
-              onChange={(e) =>
-                setNewCoupon({ ...newCoupon, minOrderAmount: e.target.value })
-              }
-            />
+
+            <div>
+              <Input
+                type="number"
+                placeholder={t.admin.couponMinPlaceholder}
+                value={newCoupon.minOrderAmount}
+                onChange={(e) => {
+                  setNewCoupon({
+                    ...newCoupon,
+                    minOrderAmount: e.target.value,
+                  });
+                  if (couponErrors.minOrderAmount)
+                    setCouponErrors((p) => ({ ...p, minOrderAmount: "" }));
+                }}
+                className={cn(
+                  couponErrors.minOrderAmount && "border-danger"
+                )}
+              />
+              {couponErrors.minOrderAmount && (
+                <p className="mt-1 text-[11px] text-danger">
+                  {couponErrors.minOrderAmount}
+                </p>
+              )}
+            </div>
+
             <Button type="submit" size="lg" className="w-full">
-              Save Coupon
+              {t.admin.saveCoupon}
             </Button>
           </form>
         </DialogContent>

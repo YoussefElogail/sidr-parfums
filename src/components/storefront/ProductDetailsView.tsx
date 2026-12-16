@@ -19,6 +19,7 @@ import { dictionary } from "@/lib/i18n/dictionaries";
 import {
   cn,
   formatCurrency,
+  getVariantDiscountPercent,
   localizeConcentration,
   localizeVariantLabel,
 } from "@/lib/utils";
@@ -69,6 +70,18 @@ export function ProductDetailsView({
   const activeVariant =
     product.variants.find((v) => v.id === selectedVariantId) ??
     product.variants[0];
+
+  const defaultThreshold =
+    settings.siteConfig?.defaultLowStockThreshold ?? 5;
+  const activeThreshold =
+    activeVariant?.lowStockThreshold ?? defaultThreshold;
+
+  const discountPct = activeVariant
+    ? getVariantDiscountPercent(
+        activeVariant.price,
+        activeVariant.compareAtPrice
+      )
+    : null;
 
   const name = locale === "ar" ? product.nameAr : product.nameEn;
   const description =
@@ -225,12 +238,12 @@ export function ProductDetailsView({
               {localizeConcentration(product.concentration, locale)} •{" "}
               {t.shop.audiences[product.audience]}
             </p>
-            <h1 className="mt-2 font-editorial text-4xl font-normal text-ink sm:text-5xl">
+            <h1 className="mt-2 font-editorial text-3xl font-normal text-ink sm:text-4xl">
               {name}
             </h1>
 
-            {/* Rating */}
-            <div className="mt-3 flex items-center gap-2 text-xs text-ink-muted">
+            {/* Rating + Sales Count */}
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-muted">
               <div className="flex items-center gap-0.5 text-gold">
                 {[1, 2, 3, 4, 5].map((s) => (
                   <Star key={s} className="h-3.5 w-3.5 fill-gold" />
@@ -240,9 +253,14 @@ export function ProductDetailsView({
                 {product.attributes.rating ?? 4.9} •{" "}
                 {product.attributes.reviewCount ?? 120} {t.pdp.reviews}
               </span>
+              {product.soldCount !== undefined && product.soldCount > 0 && (
+                <Badge variant="gold">
+                  {t.pdp.soldBadge.replace("{count}", String(product.soldCount))}
+                </Badge>
+              )}
             </div>
 
-            {/* Price + Free Sample */}
+            {/* Price + Compare-At + Free Sample */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
               {activeVariant && (
                 <span className="font-editorial text-3xl text-ink">
@@ -253,6 +271,22 @@ export function ProductDetailsView({
                     locale
                   )}
                 </span>
+              )}
+              {activeVariant?.compareAtPrice &&
+                activeVariant.compareAtPrice > activeVariant.price && (
+                  <span className="text-base text-ink-muted line-through">
+                    {formatCurrency(
+                      activeVariant.compareAtPrice,
+                      currency,
+                      settings.currencyRates,
+                      locale
+                    )}
+                  </span>
+                )}
+              {discountPct !== null && (
+                <Badge variant="dark">
+                  {t.pdp.saveBadge.replace("{pct}", String(discountPct))}
+                </Badge>
               )}
               <Badge variant="muted">{t.pdp.freeSample}</Badge>
             </div>
@@ -271,7 +305,7 @@ export function ProductDetailsView({
                   <span className="text-[10px] uppercase tracking-[0.12em] text-gold">
                     {activeVariant.stockQty <= 0
                       ? t.pdp.outOfStock
-                      : activeVariant.stockQty <= 5
+                      : activeVariant.stockQty <= activeThreshold
                       ? t.pdp.lowStock.replace(
                           "{count}",
                           String(activeVariant.stockQty)
@@ -319,9 +353,9 @@ export function ProductDetailsView({
                 <div className="inline-flex h-12 items-center border border-border bg-canvas">
                   <button
                     type="button"
-                    aria-label="Decrease"
+                    aria-label={t.pdp.decreaseQty}
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="flex h-12 w-11 items-center justify-center text-ink-muted hover:text-ink transition-colors"
+                    className="flex h-12 w-11 items-center justify-center text-ink-muted transition-colors hover:text-ink"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
@@ -330,9 +364,9 @@ export function ProductDetailsView({
                   </span>
                   <button
                     type="button"
-                    aria-label="Increase"
+                    aria-label={t.pdp.increaseQty}
                     onClick={() => setQuantity((q) => Math.min(20, q + 1))}
-                    className="flex h-12 w-11 items-center justify-center text-ink-muted hover:text-ink transition-colors"
+                    className="flex h-12 w-11 items-center justify-center text-ink-muted transition-colors hover:text-ink"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -525,7 +559,7 @@ export function ProductDetailsView({
               size="lg"
               onClick={handleAddToBag}
               disabled={activeVariant.stockQty <= 0}
-              className="flex-1 max-w-[230px]"
+              className="max-w-[230px] flex-1"
             >
               {activeVariant.stockQty <= 0
                 ? t.pdp.outOfStock

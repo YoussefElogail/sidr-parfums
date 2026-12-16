@@ -1,13 +1,18 @@
 "use client";
 
 import * as React from "react";
+import Script from "next/script";
 import { Toaster } from "sonner";
 import { useStoreUI } from "@/store/use-store-ui";
 import type { StoreSettingsDTO } from "@/types/store";
+import { NavigationLoader } from "@/components/ui/perfume-loader";
 
 export function StoreProviders({ children }: { children: React.ReactNode }) {
   const locale = useStoreUI((s) => s.locale);
+  const currency = useStoreUI((s) => s.currency);
   const settings = useStoreUI((s) => s.settings);
+  const setLocale = useStoreUI((s) => s.setLocale);
+  const setCurrency = useStoreUI((s) => s.setCurrency);
   const setSettings = useStoreUI((s) => s.setSettings);
 
   // Sync HTML dir & lang dynamically whenever locale toggles
@@ -32,6 +37,30 @@ export function StoreProviders({ children }: { children: React.ReactNode }) {
     };
   }, [setSettings]);
 
+  // Enforce enabled locales and currencies configured in Site Settings
+  React.useEffect(() => {
+    const enabledLocales = settings.siteConfig?.enabledLocales;
+    if (enabledLocales && enabledLocales.length > 0 && !enabledLocales.includes(locale)) {
+      const nextLocale =
+        enabledLocales.includes(settings.siteConfig.defaultLocale)
+          ? settings.siteConfig.defaultLocale
+          : enabledLocales[0];
+      setLocale(nextLocale);
+    }
+
+    const enabledCurrencies = settings.siteConfig?.enabledCurrencies;
+    if (
+      enabledCurrencies &&
+      enabledCurrencies.length > 0 &&
+      !enabledCurrencies.includes(currency)
+    ) {
+      const nextCur = enabledCurrencies.includes(settings.defaultCurrency)
+        ? settings.defaultCurrency
+        : enabledCurrencies[0];
+      setCurrency(nextCur);
+    }
+  }, [settings, locale, currency, setLocale, setCurrency]);
+
   // Apply dynamic white-label theme tokens to CSS variables
   React.useEffect(() => {
     const tokens = settings.themeTokens;
@@ -45,9 +74,17 @@ export function StoreProviders({ children }: { children: React.ReactNode }) {
     root.style.setProperty("--nc-muted", tokens.mutedText);
   }, [settings]);
 
+  const pixelId = settings.siteConfig?.metaPixelId?.trim();
+
   return (
     <>
+      <NavigationLoader />
       {children}
+      {pixelId && /^[0-9]+$/.test(pixelId) && (
+        <Script id="sidr-meta-pixel" strategy="afterInteractive">
+          {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${pixelId}');fbq('track','PageView');`}
+        </Script>
+      )}
       <Toaster
         position={locale === "ar" ? "bottom-left" : "bottom-right"}
         toastOptions={{

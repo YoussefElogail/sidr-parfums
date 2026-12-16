@@ -18,6 +18,7 @@ interface CarouselProps {
   align?: "start" | "center" | "end";
   onApiReady?: (api: CarouselApi) => void;
   showArrows?: boolean;
+  arrowVariant?: "default" | "hero";
   showDots?: boolean;
   dotsClassName?: string;
 }
@@ -32,6 +33,7 @@ export function Carousel({
   align = "start",
   onApiReady,
   showArrows = true,
+  arrowVariant = "default",
   showDots = false,
   dotsClassName,
 }: CarouselProps) {
@@ -72,6 +74,11 @@ export function Carousel({
     };
   }, [emblaApi, onApiReady]);
 
+  const arrowClasses =
+    arrowVariant === "hero"
+      ? "border-white/90 bg-white/95 text-ink shadow-md hover:border-gold hover:bg-gold hover:text-white"
+      : "border-border bg-canvas/90 text-ink hover:bg-ink hover:text-canvas";
+
   return (
     <div className={cn("relative", className)}>
       <div className="overflow-hidden" ref={emblaRef}>
@@ -85,12 +92,15 @@ export function Carousel({
             onClick={() => emblaApi?.scrollPrev()}
             disabled={!canPrev}
             aria-label="Previous slide"
-            className="absolute start-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center border border-border bg-canvas/90 text-ink hover:bg-ink hover:text-canvas disabled:pointer-events-none disabled:opacity-0 transition-all"
+            className={cn(
+              "absolute start-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center border disabled:pointer-events-none disabled:opacity-0 transition-all duration-200",
+              arrowClasses
+            )}
           >
             {direction === "rtl" ? (
-              <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
             ) : (
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
             )}
           </button>
           <button
@@ -98,12 +108,15 @@ export function Carousel({
             onClick={() => emblaApi?.scrollNext()}
             disabled={!canNext}
             aria-label="Next slide"
-            className="absolute end-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center border border-border bg-canvas/90 text-ink hover:bg-ink hover:text-canvas disabled:pointer-events-none disabled:opacity-0 transition-all"
+            className={cn(
+              "absolute end-3 top-1/2 z-20 -translate-y-1/2 flex h-11 w-11 items-center justify-center border disabled:pointer-events-none disabled:opacity-0 transition-all duration-200",
+              arrowClasses
+            )}
           >
             {direction === "rtl" ? (
-              <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+              <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
             ) : (
-              <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+              <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
             )}
           </button>
         </>
@@ -126,7 +139,7 @@ export function Carousel({
                 onClick={() => emblaApi?.scrollTo(idx)}
                 className={cn(
                   "h-1.5 transition-all duration-300",
-                  active ? "w-7 bg-gold" : "w-2 bg-border hover:bg-ink/40"
+                  active ? "w-7 bg-gold" : "w-2 bg-white/40 hover:bg-white/75"
                 )}
               />
             );

@@ -61,6 +61,7 @@ model StoreSettings {
   freeShippingMin Decimal  @db.Decimal(10, 2) @map("free_shipping_min")
   announcementAr  String   @map("announcement_ar")
   announcementEn  String   @map("announcement_en")
+  siteConfig      Json     @default("{}") @map("site_config")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("store_settings")
@@ -117,8 +118,9 @@ model ProductVariant {
   sku            String   @unique
   price          Decimal  @db.Decimal(10, 2)
   compareAtPrice Decimal? @db.Decimal(10, 2) @map("compare_at_price")
-  stockQty       Int      @default(0) @map("stock_qty")
-  sortOrder      Int      @default(0) @map("sort_order")
+  stockQty          Int      @default(0) @map("stock_qty")
+  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
+  sortOrder         Int      @default(0) @map("sort_order")
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -186,4 +188,18 @@ model OrderItem {
 
   @@index([orderId])
   @@map("order_items")
+}
+
+model ContactMessage {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String?
+  email     String
+  subject   String?
+  message   String
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("contact_messages")
 }

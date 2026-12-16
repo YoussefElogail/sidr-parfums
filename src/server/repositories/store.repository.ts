@@ -1,6 +1,7 @@
 import type {
   AdminUserRecord,
   CategoryDTO,
+  ContactMessageDTO,
   CouponDTO,
   OrderDTO,
   OrderQueryParams,
@@ -33,11 +34,24 @@ export interface CreateProductData {
     price: number;
     compareAtPrice?: number | null;
     stockQty: number;
+    lowStockThreshold?: number;
     sortOrder: number;
   }>;
 }
 
 export type UpdateProductData = Partial<CreateProductData>;
+
+export interface CreateCategoryData {
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr?: string | null;
+  descriptionEn?: string | null;
+  imageUrl?: string | null;
+  sortOrder: number;
+}
+
+export type UpdateCategoryData = Partial<CreateCategoryData>;
 
 export interface CreateCouponData {
   code: string;
@@ -78,6 +92,14 @@ export interface CreateOrderRecordInput {
   }>;
 }
 
+export interface CreateContactMessageInput {
+  name: string;
+  phone?: string;
+  email: string;
+  subject?: string;
+  message: string;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;
@@ -93,6 +115,9 @@ export interface StoreRepository {
 
   // Categories
   listCategories(): Promise<CategoryDTO[]>;
+  createCategory(data: CreateCategoryData): Promise<CategoryDTO>;
+  updateCategory(id: string, data: UpdateCategoryData): Promise<CategoryDTO>;
+  deleteCategory(id: string): Promise<void>;
 
   // Products
   listProducts(params: ProductQueryParams): Promise<PaginatedResult<ProductDTO>>;
@@ -115,6 +140,12 @@ export interface StoreRepository {
   getOrderById(id: string): Promise<OrderDTO | null>;
   findOrderByNumber(orderNumber: string): Promise<OrderDTO | null>;
   updateOrderStatus(id: string, status: OrderStatusType): Promise<OrderDTO>;
+
+  // Contact Messages
+  createContactMessage(input: CreateContactMessageInput): Promise<ContactMessageDTO>;
+  listContactMessages(): Promise<ContactMessageDTO[]>;
+  markContactMessageRead(id: string, isRead: boolean): Promise<ContactMessageDTO>;
+  deleteContactMessage(id: string): Promise<void>;
 
   // Admin Users
   findAdminByEmail(email: string): Promise<AdminUserRecord | null>;

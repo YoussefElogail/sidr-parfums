@@ -4,14 +4,16 @@ import { catalogService } from "@/server/services/catalog.service";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [productsResult, categories] = await Promise.all([
+  const [bestSellersResult, allProductsResult, categories] = await Promise.all([
+    catalogService.listProducts({ sort: "best-sellers", limit: 8 }),
     catalogService.listProducts({ sort: "featured", limit: 12 }),
     catalogService.listCategories(),
   ]);
 
   return (
     <HomeView
-      initialProducts={productsResult.items}
+      initialProducts={allProductsResult.items}
+      bestSellers={bestSellersResult.items.slice(0, 4)}
       initialCategories={categories}
     />
   );

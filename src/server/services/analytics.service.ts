@@ -4,13 +4,16 @@ import type { AnalyticsDTO } from "@/types/store";
 export const analyticsService = {
   async getDashboardOverview(): Promise<AnalyticsDTO> {
     const repo = getStoreRepository();
-    const [ordersResult, productsResult] = await Promise.all([
+    const [ordersResult, productsResult, settings, messages] = await Promise.all([
       repo.listOrders({ page: 1, limit: 100 }),
       repo.listProducts({ includeInactive: true, page: 1, limit: 100 }),
+      repo.getSettings(),
+      repo.listContactMessages(),
     ]);
 
     const orders = ordersResult.items;
     const products = productsResult.items;
+    const defaultThreshold = settings.siteConfig?.defaultLowStockThreshold ?? 5;
 
     const nonCancelledOrders = orders.filter((o) => o.status !== "CANCELLED");
     const totalRevenueEgp = nonCancelledOrders.reduce(
@@ -18,14 +21,18 @@ export const analyticsService = {
       0
     );
     const newOrdersCount = orders.filter((o) => o.status === "NEW").length;
+    const unreadMessagesCount = messages.filter((m) => !m.isRead).length;
     const averageOrderValueEgp = nonCancelledOrders.length
       ? Math.round(totalRevenueEgp / nonCancelledOrders.length)
       : 0;
 
-    // Low stock threshold <= 5 units
+    // Respect per-variant low-stock warning threshold
     const lowStockVariants = products.flatMap((product) =>
       product.variants
-        .filter((v) => v.stockQty <= 5)
+        .filter((v) => {
+          const threshold = v.lowStockThreshold ?? defaultThreshold;
+          return v.stockQty <= threshold;
+        })
         .map((v) => ({
           productId: product.id,
           productNameEn: product.nameEn,
@@ -34,6 +41,7 @@ export const analyticsService = {
           label: v.label,
           sku: v.sku,
           stockQty: v.stockQty,
+          lowStockThreshold: v.lowStockThreshold ?? defaultThreshold,
         }))
     );
 
@@ -74,6 +82,7 @@ export const analyticsService = {
       newOrdersCount,
       averageOrderValueEgp,
       conversionRate: 4.2,
+      unreadMessagesCount,
       lowStockVariants,
       topProducts,
       recentOrders: orders.slice(0, 8),

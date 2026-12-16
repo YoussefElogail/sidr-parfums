@@ -6,10 +6,15 @@ import { Minus, Plus, Sparkles, Tag, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
 import {
+  cn,
   formatCurrency,
   localizeConcentration,
   localizeVariantLabel,
 } from "@/lib/utils";
+import {
+  createPromoFormSchema,
+  formatZodFieldErrors,
+} from "@/lib/validators/client-forms";
 import { calculatePromoDiscountEgp, useStoreUI } from "@/store/use-store-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +37,7 @@ export function CartDrawer() {
 
   const t = dictionary[locale];
   const [promoInput, setPromoInput] = React.useState(appliedPromoCode ?? "");
+  const [promoError, setPromoError] = React.useState<string | null>(null);
   const [applying, setApplying] = React.useState(false);
 
   React.useEffect(() => {
@@ -70,7 +76,15 @@ export function CartDrawer() {
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!promoInput.trim() || subtotalEgp <= 0) return;
+    const parsed = createPromoFormSchema(locale).safeParse({ code: promoInput });
+    if (!parsed.success) {
+      setPromoError(
+        formatZodFieldErrors(parsed.error).code ?? t.validation.promoRequired
+      );
+      return;
+    }
+    setPromoError(null);
+    if (subtotalEgp <= 0) return;
 
     setApplying(true);
     try {
@@ -78,14 +92,16 @@ export function CartDrawer() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code: promoInput.trim().toUpperCase(),
+          code: parsed.data.code.toUpperCase(),
           subtotalEgp,
           currency,
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(json?.error?.message ?? "Invalid promo code");
+        const errMsg = json?.error?.message ?? t.cart.promoError;
+        setPromoError(errMsg);
+        toast.error(errMsg);
         setAppliedPromo(null);
         return;
       }
@@ -96,9 +112,10 @@ export function CartDrawer() {
         discountValue: coupon.discountValue,
         minOrderAmount: coupon.minOrderAmount,
       });
-      toast.success(`${coupon.code} applied`);
+      setPromoError(null);
+      toast.success(t.cart.promoApplied.replace("{code}", coupon.code));
     } catch {
-      toast.error("Could not validate promo code");
+      toast.error(t.cart.promoError);
     } finally {
       setApplying(false);
     }
@@ -237,24 +254,39 @@ export function CartDrawer() {
               </div>
 
               {/* Promo Code */}
-              <form onSubmit={handleApplyPromo} className="mt-4 flex gap-2">
-                <div className="relative flex-1">
-                  <Tag className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
-                  <Input
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder={t.cart.promoPlaceholder}
-                    className="ps-9 text-xs uppercase"
-                  />
+              <form
+                noValidate
+                onSubmit={handleApplyPromo}
+                className="mt-4 space-y-1.5"
+              >
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Tag className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                    <Input
+                      value={promoInput}
+                      onChange={(e) => {
+                        setPromoInput(e.target.value);
+                        if (promoError) setPromoError(null);
+                      }}
+                      placeholder={t.cart.promoPlaceholder}
+                      className={cn(
+                        "ps-9 text-xs uppercase",
+                        promoError && "border-danger"
+                      )}
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    size="md"
+                    disabled={applying}
+                  >
+                    {t.cart.apply}
+                  </Button>
                 </div>
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="md"
-                  disabled={applying}
-                >
-                  {t.cart.apply}
-                </Button>
+                {promoError && (
+                  <p className="text-[11px] text-danger">{promoError}</p>
+                )}
               </form>
 
               {appliedPromo && (

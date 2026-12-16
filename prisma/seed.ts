@@ -1,7 +1,14 @@
 import bcrypt from "bcryptjs";
-import { PrismaClient, Audience, DiscountType, PaymentMethod, OrderStatus } from "@prisma/client";
+import {
+  Audience,
+  DiscountType,
+  OrderStatus,
+  PaymentMethod,
+  PrismaClient,
+} from "@prisma/client";
 import {
   DEFAULT_CATEGORIES,
+  DEFAULT_CONTACT_MESSAGES,
   DEFAULT_COUPONS,
   DEFAULT_ORDERS,
   DEFAULT_PRODUCTS,
@@ -11,6 +18,18 @@ import {
 const prisma = new PrismaClient();
 
 async function main() {
+  const shouldReset = process.env.RESET_DEMO_DATA === "true";
+  if (shouldReset) {
+    console.log("RESET_DEMO_DATA=true -> Clearing catalog, orders, coupons, messages...");
+    await prisma.orderItem.deleteMany();
+    await prisma.order.deleteMany();
+    await prisma.productVariant.deleteMany();
+    await prisma.product.deleteMany();
+    await prisma.category.deleteMany();
+    await prisma.coupon.deleteMany();
+    await prisma.contactMessage.deleteMany();
+  }
+
   const adminEmail = process.env.ADMIN_EMAIL ?? "admin@sidrparfums.com";
   const adminPassword = process.env.ADMIN_PASSWORD ?? "SidrAdmin2026!";
   const passwordHash = await bcrypt.hash(adminPassword, 10);
@@ -33,6 +52,7 @@ async function main() {
       brandNameEn: DEFAULT_STORE_SETTINGS.brandNameEn,
       taglineAr: DEFAULT_STORE_SETTINGS.taglineAr,
       taglineEn: DEFAULT_STORE_SETTINGS.taglineEn,
+      logoUrl: DEFAULT_STORE_SETTINGS.logoUrl,
       themeTokens: DEFAULT_STORE_SETTINGS.themeTokens as unknown as object,
       defaultCurrency: DEFAULT_STORE_SETTINGS.defaultCurrency,
       currencyRates: DEFAULT_STORE_SETTINGS.currencyRates as unknown as object,
@@ -42,6 +62,7 @@ async function main() {
       freeShippingMin: DEFAULT_STORE_SETTINGS.freeShippingMin,
       announcementAr: DEFAULT_STORE_SETTINGS.announcementAr,
       announcementEn: DEFAULT_STORE_SETTINGS.announcementEn,
+      siteConfig: DEFAULT_STORE_SETTINGS.siteConfig as unknown as object,
     },
     create: {
       id: "default",
@@ -59,6 +80,7 @@ async function main() {
       freeShippingMin: DEFAULT_STORE_SETTINGS.freeShippingMin,
       announcementAr: DEFAULT_STORE_SETTINGS.announcementAr,
       announcementEn: DEFAULT_STORE_SETTINGS.announcementEn,
+      siteConfig: DEFAULT_STORE_SETTINGS.siteConfig as unknown as object,
     },
   });
 
@@ -90,6 +112,7 @@ async function main() {
     await prisma.product.upsert({
       where: { slug: prod.slug },
       update: {
+        categoryId: prod.categoryId,
         nameAr: prod.nameAr,
         nameEn: prod.nameEn,
         subtitleAr: prod.subtitleAr,
@@ -132,6 +155,7 @@ async function main() {
           price: v.price,
           compareAtPrice: v.compareAtPrice,
           stockQty: v.stockQty,
+          lowStockThreshold: v.lowStockThreshold,
           sortOrder: v.sortOrder,
         },
         create: {
@@ -142,6 +166,7 @@ async function main() {
           price: v.price,
           compareAtPrice: v.compareAtPrice,
           stockQty: v.stockQty,
+          lowStockThreshold: v.lowStockThreshold,
           sortOrder: v.sortOrder,
         },
       });
@@ -209,6 +234,23 @@ async function main() {
             quantity: item.quantity,
           })),
         },
+      },
+    });
+  }
+
+  for (const msg of DEFAULT_CONTACT_MESSAGES) {
+    await prisma.contactMessage.upsert({
+      where: { id: msg.id },
+      update: {},
+      create: {
+        id: msg.id,
+        name: msg.name,
+        phone: msg.phone,
+        email: msg.email,
+        subject: msg.subject,
+        message: msg.message,
+        isRead: msg.isRead,
+        createdAt: new Date(msg.createdAt),
       },
     });
   }

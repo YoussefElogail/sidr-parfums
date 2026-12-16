@@ -1,10 +1,14 @@
 import type { Prisma } from "@prisma/client";
-import { DEFAULT_STORE_SETTINGS } from "@/config/store.defaults";
+import {
+  DEFAULT_SITE_CONFIG,
+  DEFAULT_STORE_SETTINGS,
+} from "@/config/store.defaults";
 import { BadRequestError, NotFoundError } from "@/lib/http/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import type {
   AdminUserRecord,
   CategoryDTO,
+  ContactMessageDTO,
   CouponDTO,
   CurrencyCode,
   CurrencyRates,
@@ -15,15 +19,19 @@ import type {
   ProductDTO,
   ProductQueryParams,
   ShippingFeesByCountry,
+  SiteConfig,
   StoreSettingsDTO,
   ThemeTokens,
 } from "@/types/store";
 import type {
+  CreateCategoryData,
+  CreateContactMessageInput,
   CreateCouponData,
   CreateOrderRecordInput,
   CreateProductData,
   PaginatedResult,
   StoreRepository,
+  UpdateCategoryData,
   UpdateCouponData,
   UpdateProductData,
 } from "./store.repository";
@@ -36,7 +44,37 @@ type OrderWithItems = Prisma.OrderGetPayload<{
   include: { items: true };
 }>;
 
-function mapProduct(row: ProductWithRelations): ProductDTO {
+function mergeSiteConfig(raw: unknown): SiteConfig {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Partial<SiteConfig>;
+  return {
+    ...DEFAULT_SITE_CONFIG,
+    ...input,
+    enabledCurrencies:
+      input.enabledCurrencies && input.enabledCurrencies.length > 0
+        ? input.enabledCurrencies
+        : DEFAULT_SITE_CONFIG.enabledCurrencies,
+    enabledLocales:
+      input.enabledLocales && input.enabledLocales.length > 0
+        ? input.enabledLocales
+        : DEFAULT_SITE_CONFIG.enabledLocales,
+    branches: Array.isArray(input.branches)
+      ? input.branches
+      : DEFAULT_SITE_CONFIG.branches,
+    socialLinks: {
+      ...DEFAULT_SITE_CONFIG.socialLinks,
+      ...(input.socialLinks ?? {}),
+    },
+    enabledPayments: {
+      ...DEFAULT_SITE_CONFIG.enabledPayments,
+      ...(input.enabledPayments ?? {}),
+    },
+  };
+}
+
+function mapProduct(
+  row: ProductWithRelations,
+  soldCount = 0
+): ProductDTO {
   return {
     id: row.id,
     categoryId: row.categoryId,
@@ -57,6 +95,7 @@ function mapProduct(row: ProductWithRelations): ProductDTO {
     images: row.images,
     isFeatured: row.isFeatured,
     isActive: row.isActive,
+    soldCount,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     variants: [...row.variants]
@@ -69,6 +108,7 @@ function mapProduct(row: ProductWithRelations): ProductDTO {
         price: Number(v.price),
         compareAtPrice: v.compareAtPrice ? Number(v.compareAtPrice) : null,
         stockQty: v.stockQty,
+        lowStockThreshold: v.lowStockThreshold ?? 5,
         sortOrder: v.sortOrder,
       })),
   };
@@ -135,6 +175,28 @@ function mapCoupon(row: {
   };
 }
 
+function mapContactMessage(row: {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string;
+  subject: string | null;
+  message: string;
+  isRead: boolean;
+  createdAt: Date;
+}): ContactMessageDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    subject: row.subject,
+    message: row.message,
+    isRead: row.isRead,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 export class PrismaStoreRepository implements StoreRepository {
   private get db() {
     return getPrismaClient();
@@ -153,7 +215,7 @@ export class PrismaStoreRepository implements StoreRepository {
       brandNameEn: row.brandNameEn,
       taglineAr: row.taglineAr,
       taglineEn: row.taglineEn,
-      logoUrl: row.logoUrl,
+      logoUrl: row.logoUrl ?? DEFAULT_STORE_SETTINGS.logoUrl,
       themeTokens: row.themeTokens as unknown as ThemeTokens,
       defaultCurrency: (row.defaultCurrency as CurrencyCode) ?? "EGP",
       currencyRates: row.currencyRates as unknown as CurrencyRates,
@@ -163,6 +225,7 @@ export class PrismaStoreRepository implements StoreRepository {
       freeShippingMin: Number(row.freeShippingMin),
       announcementAr: row.announcementAr,
       announcementEn: row.announcementEn,
+      siteConfig: mergeSiteConfig(row.siteConfig),
       updatedAt: row.updatedAt.toISOString(),
     };
   }
@@ -183,6 +246,9 @@ export class PrismaStoreRepository implements StoreRepository {
       shippingFees: data.shippingFees
         ? { ...current.shippingFees, ...data.shippingFees }
         : current.shippingFees,
+      siteConfig: data.siteConfig
+        ? mergeSiteConfig({ ...current.siteConfig, ...data.siteConfig })
+        : current.siteConfig,
     };
 
     const row = await this.db.storeSettings.upsert({
@@ -202,6 +268,7 @@ export class PrismaStoreRepository implements StoreRepository {
         freeShippingMin: merged.freeShippingMin,
         announcementAr: merged.announcementAr,
         announcementEn: merged.announcementEn,
+        siteConfig: merged.siteConfig as unknown as Prisma.InputJsonValue,
       },
       create: {
         id: "default",
@@ -219,6 +286,7 @@ export class PrismaStoreRepository implements StoreRepository {
         freeShippingMin: merged.freeShippingMin,
         announcementAr: merged.announcementAr,
         announcementEn: merged.announcementEn,
+        siteConfig: merged.siteConfig as unknown as Prisma.InputJsonValue,
       },
     });
 
@@ -231,8 +299,109 @@ export class PrismaStoreRepository implements StoreRepository {
   async listCategories(): Promise<CategoryDTO[]> {
     const rows = await this.db.category.findMany({
       orderBy: { sortOrder: "asc" },
+      include: { _count: { select: { products: true } } },
     });
-    return rows;
+    return rows.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      nameAr: r.nameAr,
+      nameEn: r.nameEn,
+      descriptionAr: r.descriptionAr,
+      descriptionEn: r.descriptionEn,
+      imageUrl: r.imageUrl,
+      sortOrder: r.sortOrder,
+      productCount: r._count.products,
+    }));
+  }
+
+  async createCategory(data: CreateCategoryData): Promise<CategoryDTO> {
+    const row = await this.db.category.create({
+      data: {
+        slug: data.slug,
+        nameAr: data.nameAr,
+        nameEn: data.nameEn,
+        descriptionAr: data.descriptionAr ?? null,
+        descriptionEn: data.descriptionEn ?? null,
+        imageUrl: data.imageUrl ?? null,
+        sortOrder: data.sortOrder,
+      },
+      include: { _count: { select: { products: true } } },
+    });
+    return {
+      id: row.id,
+      slug: row.slug,
+      nameAr: row.nameAr,
+      nameEn: row.nameEn,
+      descriptionAr: row.descriptionAr,
+      descriptionEn: row.descriptionEn,
+      imageUrl: row.imageUrl,
+      sortOrder: row.sortOrder,
+      productCount: row._count.products,
+    };
+  }
+
+  async updateCategory(
+    id: string,
+    data: UpdateCategoryData
+  ): Promise<CategoryDTO> {
+    try {
+      const row = await this.db.category.update({
+        where: { id },
+        data: {
+          ...(data.slug !== undefined ? { slug: data.slug } : {}),
+          ...(data.nameAr !== undefined ? { nameAr: data.nameAr } : {}),
+          ...(data.nameEn !== undefined ? { nameEn: data.nameEn } : {}),
+          ...(data.descriptionAr !== undefined
+            ? { descriptionAr: data.descriptionAr }
+            : {}),
+          ...(data.descriptionEn !== undefined
+            ? { descriptionEn: data.descriptionEn }
+            : {}),
+          ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl } : {}),
+          ...(data.sortOrder !== undefined ? { sortOrder: data.sortOrder } : {}),
+        },
+        include: { _count: { select: { products: true } } },
+      });
+      return {
+        id: row.id,
+        slug: row.slug,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        descriptionAr: row.descriptionAr,
+        descriptionEn: row.descriptionEn,
+        imageUrl: row.imageUrl,
+        sortOrder: row.sortOrder,
+        productCount: row._count.products,
+      };
+    } catch {
+      throw new NotFoundError("Category not found");
+    }
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    const count = await this.db.product.count({ where: { categoryId: id } });
+    if (count > 0) {
+      throw new BadRequestError(
+        "Cannot delete category while fragrances are assigned to it"
+      );
+    }
+    await this.db.category.delete({ where: { id } });
+  }
+
+  private async getSoldCountsByProduct(): Promise<Map<string, number>> {
+    const rows = await this.db.orderItem.findMany({
+      where: {
+        productId: { not: null },
+        order: { status: { not: "CANCELLED" } },
+      },
+      select: { productId: true, quantity: true },
+    });
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      if (!r.productId) continue;
+      map.set(r.productId, (map.get(r.productId) ?? 0) + r.quantity);
+    }
+    return map;
   }
 
   async listProducts(
@@ -262,16 +431,27 @@ export class PrismaStoreRepository implements StoreRepository {
         : {}),
     };
 
-    const rows = await this.db.product.findMany({
-      where,
-      include: { category: true, variants: true },
-      orderBy:
-        params.sort === "newest"
-          ? { createdAt: "desc" }
-          : { isFeatured: "desc" },
-    });
+    const [rows, soldMap] = await Promise.all([
+      this.db.product.findMany({
+        where,
+        include: { category: true, variants: true },
+        orderBy:
+          params.sort === "newest"
+            ? { createdAt: "desc" }
+            : { isFeatured: "desc" },
+      }),
+      this.getSoldCountsByProduct(),
+    ]);
 
-    let mapped = rows.map(mapProduct);
+    let mapped = rows.map((r) => mapProduct(r, soldMap.get(r.id) ?? 0));
+
+    if (params.offers) {
+      mapped = mapped.filter((p) =>
+        p.variants.some(
+          (v) => v.compareAtPrice !== null && v.compareAtPrice > v.price
+        )
+      );
+    }
 
     if (params.note) {
       const targetNote = params.note.toLowerCase();
@@ -303,11 +483,16 @@ export class PrismaStoreRepository implements StoreRepository {
     } else if (params.sort === "price-desc") {
       mapped.sort((a, b) => getDefaultPrice(b) - getDefaultPrice(a));
     } else if (params.sort === "best-sellers") {
-      mapped.sort(
-        (a, b) =>
+      mapped.sort((a, b) => {
+        const soldDiff = (b.soldCount ?? 0) - (a.soldCount ?? 0);
+        if (soldDiff !== 0) return soldDiff;
+        const featDiff = Number(b.isFeatured) - Number(a.isFeatured);
+        if (featDiff !== 0) return featDiff;
+        return (
           (b.badge === "Best Seller" ? 1 : 0) -
           (a.badge === "Best Seller" ? 1 : 0)
-      );
+        );
+      });
     }
 
     const page = params.page ?? 1;
@@ -329,7 +514,9 @@ export class PrismaStoreRepository implements StoreRepository {
       where: { slug, isActive: true },
       include: { category: true, variants: true },
     });
-    return row ? mapProduct(row) : null;
+    if (!row) return null;
+    const soldMap = await this.getSoldCountsByProduct();
+    return mapProduct(row, soldMap.get(row.id) ?? 0);
   }
 
   async getProductById(id: string): Promise<ProductDTO | null> {
@@ -365,6 +552,7 @@ export class PrismaStoreRepository implements StoreRepository {
             price: v.price,
             compareAtPrice: v.compareAtPrice ?? null,
             stockQty: v.stockQty,
+            lowStockThreshold: v.lowStockThreshold ?? 5,
             sortOrder: v.sortOrder ?? i + 1,
           })),
         },
@@ -417,6 +605,7 @@ export class PrismaStoreRepository implements StoreRepository {
                     price: v.price,
                     compareAtPrice: v.compareAtPrice ?? null,
                     stockQty: v.stockQty,
+                    lowStockThreshold: v.lowStockThreshold ?? 5,
                     sortOrder: v.sortOrder ?? i + 1,
                   })),
                 },
@@ -629,6 +818,47 @@ export class PrismaStoreRepository implements StoreRepository {
     } catch {
       throw new NotFoundError("Order not found");
     }
+  }
+
+  async createContactMessage(
+    input: CreateContactMessageInput
+  ): Promise<ContactMessageDTO> {
+    const row = await this.db.contactMessage.create({
+      data: {
+        name: input.name,
+        phone: input.phone || null,
+        email: input.email,
+        subject: input.subject || null,
+        message: input.message,
+      },
+    });
+    return mapContactMessage(row);
+  }
+
+  async listContactMessages(): Promise<ContactMessageDTO[]> {
+    const rows = await this.db.contactMessage.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(mapContactMessage);
+  }
+
+  async markContactMessageRead(
+    id: string,
+    isRead: boolean
+  ): Promise<ContactMessageDTO> {
+    try {
+      const row = await this.db.contactMessage.update({
+        where: { id },
+        data: { isRead },
+      });
+      return mapContactMessage(row);
+    } catch {
+      throw new NotFoundError("Message not found");
+    }
+  }
+
+  async deleteContactMessage(id: string): Promise<void> {
+    await this.db.contactMessage.delete({ where: { id } });
   }
 
   async findAdminByEmail(email: string): Promise<AdminUserRecord | null> {

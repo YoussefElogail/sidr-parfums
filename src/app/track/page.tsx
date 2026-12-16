@@ -4,6 +4,11 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
+import { cn } from "@/lib/utils";
+import {
+  createTrackFormSchema,
+  formatZodFieldErrors,
+} from "@/lib/validators/client-forms";
 import { useStoreUI } from "@/store/use-store-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -18,21 +23,33 @@ export default function TrackOrderPage() {
 
   const [orderNumber, setOrderNumber] = React.useState("");
   const [phone, setPhone] = React.useState("");
+  const [errors, setErrors] = React.useState<{
+    orderNumber?: string;
+    phone?: string;
+  }>({});
   const [loading, setLoading] = React.useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!orderNumber.trim() || !phone.trim()) return;
+    const parsed = createTrackFormSchema(locale).safeParse({
+      orderNumber,
+      phone,
+    });
+    if (!parsed.success) {
+      setErrors(formatZodFieldErrors(parsed.error));
+      return;
+    }
+    setErrors({});
     setLoading(true);
     try {
       const res = await fetch(
         `/api/orders/track?orderNumber=${encodeURIComponent(
-          orderNumber.trim().toUpperCase()
-        )}&phone=${encodeURIComponent(phone.trim())}`
+          parsed.data.orderNumber.toUpperCase()
+        )}&phone=${encodeURIComponent(parsed.data.phone)}`
       );
       const json = await res.json();
       if (!res.ok || !json.success) {
-        toast.error(json?.error?.message ?? "Order not found");
+        toast.error(json?.error?.message ?? t.order.orderNotFound);
         return;
       }
       sessionStorage.setItem(
@@ -41,7 +58,7 @@ export default function TrackOrderPage() {
       );
       router.push(`/orders/${json.data.order.orderNumber}`);
     } catch {
-      toast.error("Failed to lookup order");
+      toast.error(t.order.orderNotFound);
     } finally {
       setLoading(false);
     }
@@ -59,19 +76,30 @@ export default function TrackOrderPage() {
           </h1>
           <p className="mt-2 text-xs text-ink-muted">{t.order.trackSubtitle}</p>
 
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
               <Label htmlFor="track-order-number" className="mb-1.5">
                 {t.order.orderNumberLabel}
               </Label>
               <Input
                 id="track-order-number"
-                required
                 value={orderNumber}
-                onChange={(e) => setOrderNumber(e.target.value)}
-                placeholder="e.g. SDR-10482"
-                className="uppercase"
+                onChange={(e) => {
+                  setOrderNumber(e.target.value);
+                  if (errors.orderNumber)
+                    setErrors((prev) => ({ ...prev, orderNumber: undefined }));
+                }}
+                placeholder={t.order.orderNumberPlaceholder}
+                className={cn(
+                  "uppercase",
+                  errors.orderNumber && "border-danger"
+                )}
               />
+              {errors.orderNumber && (
+                <p className="mt-1 text-[11px] text-danger">
+                  {errors.orderNumber}
+                </p>
+              )}
             </div>
 
             <div>
@@ -80,11 +108,18 @@ export default function TrackOrderPage() {
               </Label>
               <Input
                 id="track-phone"
-                required
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (errors.phone)
+                    setErrors((prev) => ({ ...prev, phone: undefined }));
+                }}
                 placeholder="+20 100 234 5678"
+                className={cn(errors.phone && "border-danger")}
               />
+              {errors.phone && (
+                <p className="mt-1 text-[11px] text-danger">{errors.phone}</p>
+              )}
             </div>
 
             <Button type="submit" size="lg" disabled={loading} className="w-full">
@@ -95,8 +130,9 @@ export default function TrackOrderPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setOrderNumber("SDR-10482");
+                  setOrderNumber("SDR-20401");
                   setPhone("+201002345678");
+                  setErrors({});
                 }}
                 className="text-[11px] text-ink-muted underline underline-offset-4 hover:text-gold transition-colors"
               >

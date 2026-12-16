@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { SlidersHorizontal } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { SlidersHorizontal, Sparkles } from "lucide-react";
 import { dictionary } from "@/lib/i18n/dictionaries";
 import { cn, formatCurrency, formatFragranceCount } from "@/lib/utils";
 import { useStoreUI } from "@/store/use-store-ui";
@@ -27,6 +28,7 @@ const KEY_NOTES = [
   { key: "Saffron", en: "Saffron", ar: "زعفران" },
   { key: "Amber", en: "Amber", ar: "عنبر" },
   { key: "Rose", en: "Rose", ar: "ورد" },
+  { key: "Lemon", en: "Citrus / Lemon", ar: "ليمون وحمضيات" },
   { key: "Vanilla", en: "Vanilla", ar: "فانيليا" },
   { key: "Sandalwood", en: "Sandalwood", ar: "صندل" },
 ];
@@ -38,15 +40,22 @@ type SortOption =
   | "price-desc"
   | "newest";
 
-export function ShopView({
+function ShopViewInner({
   initialProducts,
   initialCategories,
   initialCategory = "all",
+  initialAudience = "ALL",
+  initialOffers = false,
+  initialSort = "featured",
 }: {
   initialProducts: ProductDTO[];
   initialCategories: CategoryDTO[];
   initialCategory?: string;
+  initialAudience?: "ALL" | AudienceType;
+  initialOffers?: boolean;
+  initialSort?: SortOption;
 }) {
+  const searchParams = useSearchParams();
   const locale = useStoreUI((s) => s.locale);
   const currency = useStoreUI((s) => s.currency);
   const settings = useStoreUI((s) => s.settings);
@@ -61,13 +70,41 @@ export function ShopView({
   );
   const [selectedAudience, setSelectedAudience] = React.useState<
     "ALL" | AudienceType
-  >("ALL");
+  >(initialAudience);
+  const [offersOnly, setOffersOnly] = React.useState<boolean>(initialOffers);
   const [selectedNote, setSelectedNote] = React.useState<string>("");
-  const [maxPriceEgp, setMaxPriceEgp] = React.useState<number>(6000);
-  const [sort, setSort] = React.useState<SortOption>("featured");
+  const [maxPriceEgp, setMaxPriceEgp] = React.useState<number>(2500);
+  const [sort, setSort] = React.useState<SortOption>(initialSort);
   const [mobileFilterOpen, setMobileFilterOpen] = React.useState(false);
 
-  // Skip initial fetch when defaults match SSR payload
+  // Sync URL query params reactively when navigating via header dropdowns
+  const urlKey = searchParams.toString();
+  const prevUrlKey = React.useRef(urlKey);
+  React.useEffect(() => {
+    if (prevUrlKey.current === urlKey) return;
+    prevUrlKey.current = urlKey;
+    const cat = searchParams.get("category") || "all";
+    const audParam = searchParams.get("audience")?.toUpperCase();
+    const aud: "ALL" | AudienceType =
+      audParam === "MEN" || audParam === "WOMEN" || audParam === "UNISEX"
+        ? audParam
+        : "ALL";
+    const off = searchParams.get("offers") === "true";
+    const srt = searchParams.get("sort") as SortOption | null;
+
+    setSelectedCategory(cat);
+    setSelectedAudience(aud);
+    setOffersOnly(off);
+    if (
+      srt &&
+      ["featured", "best-sellers", "price-asc", "price-desc", "newest"].includes(
+        srt
+      )
+    ) {
+      setSort(srt);
+    }
+  }, [urlKey, searchParams]);
+
   const isFirstRender = React.useRef(true);
 
   React.useEffect(() => {
@@ -82,8 +119,9 @@ export function ShopView({
     const qs = new URLSearchParams();
     if (selectedCategory !== "all") qs.set("category", selectedCategory);
     if (selectedAudience !== "ALL") qs.set("audience", selectedAudience);
+    if (offersOnly) qs.set("offers", "true");
     if (selectedNote) qs.set("note", selectedNote);
-    if (maxPriceEgp < 6000) qs.set("maxPrice", String(maxPriceEgp));
+    if (maxPriceEgp < 2500) qs.set("maxPrice", String(maxPriceEgp));
     qs.set("sort", sort);
     qs.set("limit", "30");
 
@@ -102,13 +140,14 @@ export function ShopView({
     return () => {
       active = false;
     };
-  }, [selectedCategory, selectedAudience, selectedNote, maxPriceEgp, sort]);
+  }, [selectedCategory, selectedAudience, offersOnly, selectedNote, maxPriceEgp, sort]);
 
   const resetFilters = () => {
     setSelectedCategory("all");
     setSelectedAudience("ALL");
+    setOffersOnly(false);
     setSelectedNote("");
-    setMaxPriceEgp(6000);
+    setMaxPriceEgp(2500);
     setSort("featured");
   };
 
@@ -122,13 +161,15 @@ export function ShopView({
               {t.shop.breadcrumbHome}
             </Link>
             <span>/</span>
-            <span className="text-ink">{t.shop.breadcrumbShop}</span>
+            <span className="text-ink">
+              {offersOnly ? t.nav.offers : t.shop.breadcrumbShop}
+            </span>
           </div>
 
           <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <h1 className="font-editorial text-4xl font-normal tracking-tight text-ink sm:text-5xl">
-                {t.shop.title}
+                {offersOnly ? t.shop.offersTitle : t.shop.title}
               </h1>
               <p className="mt-2 max-w-xl text-xs text-ink-muted sm:text-sm">
                 {t.shop.subtitle}
@@ -145,7 +186,7 @@ export function ShopView({
       <section className="border-b border-border bg-canvas">
         <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            {/* Category Pills */}
+            {/* Category Pills + Offers Pill */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -177,6 +218,20 @@ export function ShopView({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => setOffersOnly((prev) => !prev)}
+                className={cn(
+                  "inline-flex min-h-[38px] items-center gap-1.5 border px-3.5 py-2 text-[10px] font-medium uppercase tracking-[0.12em] transition-colors",
+                  offersOnly
+                    ? "border-gold bg-gold text-white"
+                    : "border-gold/50 bg-gold-soft/40 text-ink hover:border-gold"
+                )}
+              >
+                <Sparkles className="h-3 w-3" />
+                {t.shop.offersOnly}
+              </button>
             </div>
 
             {/* Mobile Filter Button + Shadcn Sort Select */}
@@ -226,7 +281,7 @@ export function ShopView({
               <span className="me-1 text-[10px] uppercase tracking-[0.14em] text-ink-muted">
                 {t.shop.audienceLabel}:
               </span>
-              {(["ALL", "UNISEX", "MEN", "WOMEN"] as const).map((aud) => (
+              {(["ALL", "MEN", "WOMEN", "UNISEX"] as const).map((aud) => (
                 <button
                   key={aud}
                   type="button"
@@ -243,7 +298,7 @@ export function ShopView({
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="me-1 text-[10px] uppercase tracking-[0.14em] text-ink-muted">
                 {t.shop.notesLabel}:
               </span>
@@ -281,9 +336,9 @@ export function ShopView({
               </span>
               <Slider
                 value={[maxPriceEgp]}
-                min={1000}
-                max={6000}
-                step={250}
+                min={300}
+                max={2500}
+                step={100}
                 onValueChange={([val]) => setMaxPriceEgp(val)}
               />
             </div>
@@ -320,7 +375,7 @@ export function ShopView({
           </div>
         ) : (
           <StaggerGrid
-            key={`${selectedCategory}-${selectedAudience}-${selectedNote}-${sort}-${products.length}`}
+            key={`${selectedCategory}-${selectedAudience}-${offersOnly}-${selectedNote}-${sort}-${products.length}`}
             className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
             {products.map((product) => (
@@ -344,7 +399,7 @@ export function ShopView({
                 {t.shop.audienceLabel}
               </p>
               <div className="flex flex-wrap gap-2">
-                {(["ALL", "UNISEX", "MEN", "WOMEN"] as const).map((aud) => (
+                {(["ALL", "MEN", "WOMEN", "UNISEX"] as const).map((aud) => (
                   <button
                     key={aud}
                     type="button"
@@ -402,9 +457,9 @@ export function ShopView({
               </p>
               <Slider
                 value={[maxPriceEgp]}
-                min={1000}
-                max={6000}
-                step={250}
+                min={300}
+                max={2500}
+                step={100}
                 onValueChange={([val]) => setMaxPriceEgp(val)}
               />
             </div>
@@ -430,5 +485,30 @@ export function ShopView({
         </SheetContent>
       </Sheet>
     </StoreShell>
+  );
+}
+
+export function ShopView(props: {
+  initialProducts: ProductDTO[];
+  initialCategories: CategoryDTO[];
+  initialCategory?: string;
+  initialAudience?: "ALL" | AudienceType;
+  initialOffers?: boolean;
+  initialSort?: SortOption;
+}) {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <Skeleton key={n} className="aspect-[4/5] w-full" />
+            ))}
+          </div>
+        </div>
+      }
+    >
+      <ShopViewInner {...props} />
+    </React.Suspense>
   );
 }

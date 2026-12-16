@@ -4,6 +4,10 @@ export const productQuerySchema = z.object({
   category: z.string().trim().optional(),
   audience: z.enum(["MEN", "WOMEN", "UNISEX"]).optional(),
   note: z.string().trim().optional(),
+  offers: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
   minPrice: z.coerce.number().nonnegative().optional(),
   maxPrice: z.coerce.number().positive().optional(),
   search: z.string().trim().optional(),
@@ -25,6 +29,7 @@ export const variantInputSchema = z.object({
   price: z.coerce.number().positive("Price must be greater than 0"),
   compareAtPrice: z.coerce.number().positive().nullable().optional(),
   stockQty: z.coerce.number().int().min(0, "Stock cannot be negative"),
+  lowStockThreshold: z.coerce.number().int().min(0).max(500).default(5),
   sortOrder: z.coerce.number().int().min(0).default(0),
 });
 

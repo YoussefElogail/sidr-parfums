@@ -29,10 +29,11 @@ import { StoreShell } from "./StoreShell";
 
 export function HomeView({
   initialProducts,
-  initialCategories,
+  bestSellers: bestSellersProp,
 }: {
   initialProducts: ProductDTO[];
-  initialCategories: CategoryDTO[];
+  bestSellers?: ProductDTO[];
+  initialCategories?: CategoryDTO[];
 }) {
   const locale = useStoreUI((s) => s.locale);
   const currency = useStoreUI((s) => s.currency);
@@ -43,7 +44,11 @@ export function HomeView({
   const t = dictionary[locale];
   const ArrowIcon = locale === "ar" ? ArrowLeft : ArrowRight;
 
-  const bestSellers = initialProducts.filter((p) => p.isFeatured).slice(0, 4);
+  const bestSellers =
+    bestSellersProp && bestSellersProp.length > 0
+      ? bestSellersProp.slice(0, 4)
+      : initialProducts.filter((p) => p.isFeatured).slice(0, 4);
+
   const discoveryProduct = initialProducts.find(
     (p) => p.slug === "atelier-discovery-set"
   );
@@ -72,7 +77,7 @@ export function HomeView({
 
   return (
     <StoreShell>
-      {/* 1. 3-Slide Editorial Hero Carousel */}
+      {/* 1. 3-Slide Editorial Hero Carousel (White arrows turning Gold on hover) */}
       <section className="relative overflow-hidden border-b border-border bg-ink">
         <Carousel
           direction={locale === "ar" ? "rtl" : "ltr"}
@@ -80,6 +85,7 @@ export function HomeView({
           autoplay
           autoplayDelay={5500}
           showArrows
+          arrowVariant="hero"
           showDots
           dotsClassName="absolute inset-x-0 bottom-5 z-20"
         >
@@ -164,7 +170,7 @@ export function HomeView({
         </StaggerGrid>
       </section>
 
-      {/* 3. Best Sellers (Unified Carousel on mobile, 4-col Row on desktop — zero hidden duplicate DOM) */}
+      {/* 3. Automatic Best Sellers */}
       <section className="mx-auto max-w-[1440px] overflow-x-clip px-4 py-16 sm:px-8 sm:py-20">
         <RevealSection className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -176,8 +182,8 @@ export function HomeView({
             </h2>
           </div>
           <Link
-            href="/shop"
-            className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-ink hover:text-gold transition-colors"
+            href="/shop?sort=best-sellers"
+            className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition-colors hover:text-gold"
           >
             {t.home.viewAll}
             <ArrowIcon className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -200,52 +206,47 @@ export function HomeView({
         </Carousel>
       </section>
 
-      {/* 4. Shop by Scent Family */}
+      {/* 4. Shop by Category: Men / Women / Unisex (Replaces Scent Family Section) */}
       <section className="border-y border-border bg-surface/50 py-16 sm:py-20">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-8">
           <RevealSection className="mb-10">
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold">
-              {t.home.familiesEyebrow}
+              {t.home.audienceEyebrow}
             </p>
             <h2 className="mt-2 font-editorial text-3xl font-normal text-ink sm:text-4xl">
-              {t.home.familiesTitle}
+              {t.home.audienceTitle}
             </h2>
           </RevealSection>
 
-          <StaggerGrid className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {initialCategories.map((cat) => {
-              const title = locale === "ar" ? cat.nameAr : cat.nameEn;
-              const desc =
-                locale === "ar" ? cat.descriptionAr : cat.descriptionEn;
-              return (
-                <StaggerItem key={cat.id}>
-                  <Link
-                    href={`/shop?category=${cat.slug}`}
-                    className="group relative block aspect-[16/10] overflow-hidden border border-border bg-ink"
-                  >
-                    <img
-                      src={cat.imageUrl || "/images/categories/oud-oriental.jpg"}
-                      alt={title}
-                      className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#141414]/90 via-[#141414]/40 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6">
-                      <div>
-                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#E2C48A]">
-                          {desc}
-                        </p>
-                        <h3 className="mt-1 font-editorial text-2xl font-medium text-[#FAF8F5] sm:text-3xl">
-                          {title}
-                        </h3>
-                      </div>
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#FAF8F5]/50 bg-[#141414]/70 text-[#FAF8F5] backdrop-blur-sm transition-colors group-hover:border-gold group-hover:bg-gold group-hover:text-white">
-                        <ArrowIcon className="h-4 w-4" strokeWidth={1.5} />
-                      </span>
+          <StaggerGrid className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {t.home.audienceCards.map((card) => (
+              <StaggerItem key={card.audience}>
+                <Link
+                  href={card.href}
+                  className="group relative block aspect-[4/5] overflow-hidden border border-border bg-ink"
+                >
+                  <img
+                    src={card.image}
+                    alt={card.title}
+                    className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#141414]/92 via-[#141414]/35 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6">
+                    <div>
+                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#E2C48A]">
+                        {card.subtitle}
+                      </p>
+                      <h3 className="mt-1 font-editorial text-2xl font-medium text-[#FAF8F5] sm:text-3xl">
+                        {card.title}
+                      </h3>
                     </div>
-                  </Link>
-                </StaggerItem>
-              );
-            })}
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#FAF8F5]/50 bg-[#141414]/70 text-[#FAF8F5] backdrop-blur-sm transition-colors group-hover:border-gold group-hover:bg-gold group-hover:text-white">
+                      <ArrowIcon className="h-4 w-4" strokeWidth={1.5} />
+                    </span>
+                  </div>
+                </Link>
+              </StaggerItem>
+            ))}
           </StaggerGrid>
         </div>
       </section>

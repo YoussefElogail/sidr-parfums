@@ -4,6 +4,7 @@ import type {
   CurrencyCode,
   CurrencyRates,
   Locale,
+  OrderStatusType,
   PaymentMethodType,
 } from "@/types/store";
 
@@ -57,16 +58,23 @@ export function localizeVariantLabel(label: string, locale: Locale): string {
   if (locale === "en") return label;
 
   const exactMap: Record<string, string> = {
+    "30ml": "٣٠ مل",
     "50ml": "٥٠ مل",
+    "55ml": "٥٥ مل",
     "100ml": "١٠٠ مل",
+    "110ml": "١١٠ مل",
     "Discovery 5x5ml": "تجربة ٥×٥ مل",
     "6x2ml": "٦×٢ مل",
     "6x5ml": "٦×٥ مل",
+    "6x10ml": "٦×١٠ مل",
   };
   if (exactMap[label]) return exactMap[label];
 
   return toArabicDigits(
-    label.replace(/Discovery\s*/i, "تجربة ").replace(/ml/gi, " مل").replace(/x/gi, "×")
+    label
+      .replace(/Discovery\s*/i, "تجربة ")
+      .replace(/ml/gi, " مل")
+      .replace(/x/gi, "×")
   );
 }
 
@@ -95,6 +103,29 @@ export function localizePaymentMethod(
     CARD: { ar: "بطاقة بنكية", en: "Card" },
   };
   return map[method]?.[locale] ?? method;
+}
+
+export function localizeOrderStatus(
+  status: OrderStatusType,
+  locale: Locale
+): string {
+  const map: Record<OrderStatusType, { ar: string; en: string }> = {
+    NEW: { ar: "جديد", en: "NEW" },
+    PREPARING: { ar: "قيد التجهيز", en: "PREPARING" },
+    SHIPPED: { ar: "تم الشحن", en: "SHIPPED" },
+    DELIVERED: { ar: "تم التوصيل", en: "DELIVERED" },
+    CANCELLED: { ar: "ملغي", en: "CANCELLED" },
+  };
+  return map[status]?.[locale] ?? status;
+}
+
+export function getVariantDiscountPercent(
+  price: number,
+  compareAtPrice: number | null | undefined
+): number | null {
+  if (!compareAtPrice || compareAtPrice <= price) return null;
+  const pct = Math.round(((compareAtPrice - price) / compareAtPrice) * 100);
+  return pct > 0 ? pct : null;
 }
 
 export function formatFragranceCount(count: number, locale: Locale): string {

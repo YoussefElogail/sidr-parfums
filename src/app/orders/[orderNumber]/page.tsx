@@ -12,6 +12,10 @@ import {
   localizePaymentMethod,
   localizeVariantLabel,
 } from "@/lib/utils";
+import {
+  createTrackFormSchema,
+  formatZodFieldErrors,
+} from "@/lib/validators/client-forms";
 import { useStoreUI } from "@/store/use-store-ui";
 import type { OrderDTO } from "@/types/store";
 import { Badge } from "@/components/ui/badge";
@@ -42,8 +46,13 @@ function OrderDetailsContent() {
   const [order, setOrder] = React.useState<OrderDTO | null>(null);
   const [whatsappUrl, setWhatsappUrl] = React.useState<string>("");
   const [verifyPhone, setVerifyPhone] = React.useState("");
+  const [verifyError, setVerifyError] = React.useState<string | null>(null);
   const [trackOrderNum, setTrackOrderNum] = React.useState("");
   const [trackPhone, setTrackPhone] = React.useState("");
+  const [trackErrors, setTrackErrors] = React.useState<{
+    orderNumber?: string;
+    phone?: string;
+  }>({});
   const [copiedIpa, setCopiedIpa] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
 
@@ -68,17 +77,34 @@ function OrderDetailsContent() {
   const handleTrackLookup = async (
     orderNumber: string,
     phone: string,
+    source: "verify" | "bottom",
     e?: React.FormEvent
   ) => {
     e?.preventDefault();
+    const parsed = createTrackFormSchema(locale).safeParse({
+      orderNumber,
+      phone,
+    });
+    if (!parsed.success) {
+      const errs = formatZodFieldErrors(parsed.error);
+      if (source === "verify") {
+        setVerifyError(errs.phone ?? t.validation.invalidPhone);
+      } else {
+        setTrackErrors(errs);
+      }
+      return;
+    }
+    setVerifyError(null);
+    setTrackErrors({});
+
     const res = await fetch(
       `/api/orders/track?orderNumber=${encodeURIComponent(
-        orderNumber.trim().toUpperCase()
-      )}&phone=${encodeURIComponent(phone.trim())}`
+        parsed.data.orderNumber.toUpperCase()
+      )}&phone=${encodeURIComponent(parsed.data.phone)}`
     );
     const json = await res.json();
     if (!res.ok || !json.success) {
-      toast.error(json?.error?.message ?? "Order not found");
+      toast.error(json?.error?.message ?? t.order.orderNotFound);
       return;
     }
     sessionStorage.setItem(
@@ -116,18 +142,29 @@ function OrderDetailsContent() {
           </h1>
           <p className="mt-2 text-xs text-ink-muted">{t.order.trackSubtitle}</p>
           <form
+            noValidate
             onSubmit={(e) =>
-              handleTrackLookup(params.orderNumber, verifyPhone, e)
+              handleTrackLookup(params.orderNumber, verifyPhone, "verify", e)
             }
-            className="mx-auto mt-6 flex max-w-md gap-2"
+            className="mx-auto mt-6 max-w-md space-y-2"
           >
-            <Input
-              required
-              value={verifyPhone}
-              onChange={(e) => setVerifyPhone(e.target.value)}
-              placeholder="+20 100 234 5678"
-            />
-            <Button type="submit">{t.order.trackBtn}</Button>
+            <div className="flex gap-2">
+              <Input
+                value={verifyPhone}
+                onChange={(e) => {
+                  setVerifyPhone(e.target.value);
+                  if (verifyError) setVerifyError(null);
+                }}
+                placeholder="+20 100 234 5678"
+                className={cn(verifyError && "border-danger")}
+              />
+              <Button type="submit">{t.order.trackBtn}</Button>
+            </div>
+            {verifyError && (
+              <p className="text-start text-[11px] text-danger">
+                {verifyError}
+              </p>
+            )}
           </form>
         </Card>
       ) : (
@@ -392,25 +429,51 @@ function OrderDetailsContent() {
         <p className="mt-1 text-xs text-ink-muted">{t.order.trackSubtitle}</p>
 
         <form
-          onSubmit={(e) => handleTrackLookup(trackOrderNum, trackPhone, e)}
+          noValidate
+          onSubmit={(e) =>
+            handleTrackLookup(trackOrderNum, trackPhone, "bottom", e)
+          }
           className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-12"
         >
           <div className="sm:col-span-5">
             <Input
-              required
               value={trackOrderNum}
-              onChange={(e) => setTrackOrderNum(e.target.value)}
-              placeholder="e.g. SDR-10482"
-              className="uppercase"
+              onChange={(e) => {
+                setTrackOrderNum(e.target.value);
+                if (trackErrors.orderNumber)
+                  setTrackErrors((prev) => ({
+                    ...prev,
+                    orderNumber: undefined,
+                  }));
+              }}
+              placeholder={t.order.orderNumberPlaceholder}
+              className={cn(
+                "uppercase",
+                trackErrors.orderNumber && "border-danger"
+              )}
             />
+            {trackErrors.orderNumber && (
+              <p className="mt-1 text-[11px] text-danger">
+                {trackErrors.orderNumber}
+              </p>
+            )}
           </div>
           <div className="sm:col-span-4">
             <Input
-              required
               value={trackPhone}
-              onChange={(e) => setTrackPhone(e.target.value)}
+              onChange={(e) => {
+                setTrackPhone(e.target.value);
+                if (trackErrors.phone)
+                  setTrackErrors((prev) => ({ ...prev, phone: undefined }));
+              }}
               placeholder="+20 100 234 5678"
+              className={cn(trackErrors.phone && "border-danger")}
             />
+            {trackErrors.phone && (
+              <p className="mt-1 text-[11px] text-danger">
+                {trackErrors.phone}
+              </p>
+            )}
           </div>
           <div className="sm:col-span-3">
             <Button type="submit" className="w-full">

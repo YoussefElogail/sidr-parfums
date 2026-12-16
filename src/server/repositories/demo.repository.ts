@@ -5,29 +5,36 @@ import bcrypt from "bcryptjs";
 import { env } from "@/config/env";
 import {
   DEFAULT_CATEGORIES,
+  DEFAULT_CONTACT_MESSAGES,
   DEFAULT_COUPONS,
   DEFAULT_ORDERS,
   DEFAULT_PRODUCTS,
+  DEFAULT_SITE_CONFIG,
   DEFAULT_STORE_SETTINGS,
 } from "@/config/store.defaults";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/http/errors";
 import type {
   AdminUserRecord,
   CategoryDTO,
+  ContactMessageDTO,
   CouponDTO,
   OrderDTO,
   OrderQueryParams,
   OrderStatusType,
   ProductDTO,
   ProductQueryParams,
+  SiteConfig,
   StoreSettingsDTO,
 } from "@/types/store";
 import type {
+  CreateCategoryData,
+  CreateContactMessageInput,
   CreateCouponData,
   CreateOrderRecordInput,
   CreateProductData,
   PaginatedResult,
   StoreRepository,
+  UpdateCategoryData,
   UpdateCouponData,
   UpdateProductData,
 } from "./store.repository";
@@ -38,6 +45,7 @@ interface DemoDatabaseState {
   products: ProductDTO[];
   coupons: CouponDTO[];
   orders: OrderDTO[];
+  messages: ContactMessageDTO[];
   admins: AdminUserRecord[];
 }
 
@@ -48,6 +56,33 @@ const globalForDemoDb = globalThis as unknown as {
   demoWriteChain?: Promise<void>;
 };
 
+function mergeSiteConfig(raw: unknown): SiteConfig {
+  const input = (raw && typeof raw === "object" ? raw : {}) as Partial<SiteConfig>;
+  return {
+    ...DEFAULT_SITE_CONFIG,
+    ...input,
+    enabledCurrencies:
+      input.enabledCurrencies && input.enabledCurrencies.length > 0
+        ? input.enabledCurrencies
+        : DEFAULT_SITE_CONFIG.enabledCurrencies,
+    enabledLocales:
+      input.enabledLocales && input.enabledLocales.length > 0
+        ? input.enabledLocales
+        : DEFAULT_SITE_CONFIG.enabledLocales,
+    branches: Array.isArray(input.branches)
+      ? input.branches
+      : DEFAULT_SITE_CONFIG.branches,
+    socialLinks: {
+      ...DEFAULT_SITE_CONFIG.socialLinks,
+      ...(input.socialLinks ?? {}),
+    },
+    enabledPayments: {
+      ...DEFAULT_SITE_CONFIG.enabledPayments,
+      ...(input.enabledPayments ?? {}),
+    },
+  };
+}
+
 function createInitialState(): DemoDatabaseState {
   return {
     settings: structuredClone(DEFAULT_STORE_SETTINGS),
@@ -55,6 +90,7 @@ function createInitialState(): DemoDatabaseState {
     products: structuredClone(DEFAULT_PRODUCTS),
     coupons: structuredClone(DEFAULT_COUPONS),
     orders: structuredClone(DEFAULT_ORDERS),
+    messages: structuredClone(DEFAULT_CONTACT_MESSAGES),
     admins: [
       {
         id: "admin-default",
@@ -77,6 +113,9 @@ function loadState(): DemoDatabaseState {
     if (fs.existsSync(DEMO_DB_PATH)) {
       const raw = fs.readFileSync(DEMO_DB_PATH, "utf8");
       const parsed = JSON.parse(raw) as DemoDatabaseState;
+      if (!Array.isArray(parsed.messages)) {
+        parsed.messages = structuredClone(DEFAULT_CONTACT_MESSAGES);
+      }
       globalForDemoDb.demoDbMemory = parsed;
       return parsed;
     }
@@ -140,12 +179,14 @@ function collectProductNotes(product: ProductDTO): string[] {
 }
 
 export class DemoStoreRepository implements StoreRepository {
-    async getSettings(): Promise<StoreSettingsDTO> {
+  async getSettings(): Promise<StoreSettingsDTO> {
     const settings = loadState().settings;
     return structuredClone({
       ...settings,
+      logoUrl: settings.logoUrl ?? DEFAULT_STORE_SETTINGS.logoUrl,
       instapayHandle:
         settings.instapayHandle ?? DEFAULT_STORE_SETTINGS.instapayHandle,
+      siteConfig: mergeSiteConfig(settings.siteConfig),
     });
   }
 
@@ -165,6 +206,9 @@ export class DemoStoreRepository implements StoreRepository {
         shippingFees: data.shippingFees
           ? { ...state.settings.shippingFees, ...data.shippingFees }
           : state.settings.shippingFees,
+        siteConfig: data.siteConfig
+          ? mergeSiteConfig({ ...state.settings.siteConfig, ...data.siteConfig })
+          : mergeSiteConfig(state.settings.siteConfig),
         updatedAt: new Date().toISOString(),
       };
       return structuredClone(state.settings);
@@ -174,17 +218,118 @@ export class DemoStoreRepository implements StoreRepository {
   async listCategories(): Promise<CategoryDTO[]> {
     const state = loadState();
     return structuredClone(
-      [...state.categories].sort((a, b) => a.sortOrder - b.sortOrder)
+      [...state.categories]
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((c) => ({
+          ...c,
+          productCount: state.products.filter((p) => p.categoryId === c.id)
+            .length,
+        }))
     );
+  }
+
+  async createCategory(data: CreateCategoryData): Promise<CategoryDTO> {
+    return withSerializedWrite((state) => {
+      if (state.categories.some((c) => c.slug === data.slug)) {
+        throw new ConflictError(`Category slug "${data.slug}" already exists`);
+      }
+      const cat: CategoryDTO = {
+        id: `cat-${crypto.randomUUID().slice(0, 8)}`,
+        slug: data.slug,
+        nameAr: data.nameAr,
+        nameEn: data.nameEn,
+        descriptionAr: data.descriptionAr ?? null,
+        descriptionEn: data.descriptionEn ?? null,
+        imageUrl: data.imageUrl ?? null,
+        sortOrder: data.sortOrder,
+        productCount: 0,
+      };
+      state.categories.push(cat);
+      return structuredClone(cat);
+    });
+  }
+
+  async updateCategory(
+    id: string,
+    data: UpdateCategoryData
+  ): Promise<CategoryDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.categories.findIndex((c) => c.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Category not found");
+      }
+      const current = state.categories[idx];
+      if (
+        data.slug &&
+        data.slug !== current.slug &&
+        state.categories.some((c) => c.slug === data.slug && c.id !== id)
+      ) {
+        throw new ConflictError(`Category slug "${data.slug}" already exists`);
+      }
+      const updated: CategoryDTO = {
+        ...current,
+        ...data,
+      };
+      state.categories[idx] = updated;
+
+      // Sync category metadata on products
+      for (let i = 0; i < state.products.length; i++) {
+        if (state.products[i].categoryId === id) {
+          state.products[i] = {
+            ...state.products[i],
+            categorySlug: updated.slug,
+            categoryNameAr: updated.nameAr,
+            categoryNameEn: updated.nameEn,
+          };
+        }
+      }
+
+      return structuredClone({
+        ...updated,
+        productCount: state.products.filter((p) => p.categoryId === id).length,
+      });
+    });
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    await withSerializedWrite((state) => {
+      if (state.products.some((p) => p.categoryId === id)) {
+        throw new BadRequestError(
+          "Cannot delete category while fragrances are assigned to it"
+        );
+      }
+      const idx = state.categories.findIndex((c) => c.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Category not found");
+      }
+      state.categories.splice(idx, 1);
+    });
+  }
+
+  private getSoldMap(state: DemoDatabaseState): Map<string, number> {
+    const map = new Map<string, number>();
+    for (const order of state.orders) {
+      if (order.status === "CANCELLED") continue;
+      for (const item of order.items) {
+        if (!item.productId) continue;
+        map.set(item.productId, (map.get(item.productId) ?? 0) + item.quantity);
+      }
+    }
+    return map;
   }
 
   async listProducts(
     params: ProductQueryParams
   ): Promise<PaginatedResult<ProductDTO>> {
     const state = loadState();
-    let list = state.products.filter((p) =>
-      params.includeInactive ? true : p.isActive
-    );
+    const soldMap = this.getSoldMap(state);
+
+    let list = state.products
+      .filter((p) => (params.includeInactive ? true : p.isActive))
+      .map((p) => ({
+        ...p,
+        soldCount: soldMap.get(p.id) ?? 0,
+      }));
 
     if (params.category && params.category !== "all") {
       const cat = params.category.toLowerCase();
@@ -197,6 +342,14 @@ export class DemoStoreRepository implements StoreRepository {
 
     if (params.audience) {
       list = list.filter((p) => p.audience === params.audience);
+    }
+
+    if (params.offers) {
+      list = list.filter((p) =>
+        p.variants.some(
+          (v) => v.compareAtPrice !== null && v.compareAtPrice > v.price
+        )
+      );
     }
 
     if (params.featured !== undefined) {
@@ -249,6 +402,10 @@ export class DemoStoreRepository implements StoreRepository {
         break;
       case "best-sellers":
         list = [...list].sort((a, b) => {
+          const soldDiff = (b.soldCount ?? 0) - (a.soldCount ?? 0);
+          if (soldDiff !== 0) return soldDiff;
+          const featDiff = Number(b.isFeatured) - Number(a.isFeatured);
+          if (featDiff !== 0) return featDiff;
           const aScore = a.badge === "Best Seller" ? 1 : 0;
           const bScore = b.badge === "Best Seller" ? 1 : 0;
           return bScore - aScore;
@@ -280,7 +437,9 @@ export class DemoStoreRepository implements StoreRepository {
   async getProductBySlug(slug: string): Promise<ProductDTO | null> {
     const state = loadState();
     const product = state.products.find((p) => p.slug === slug && p.isActive);
-    return product ? structuredClone(product) : null;
+    if (!product) return null;
+    const soldMap = this.getSoldMap(state);
+    return structuredClone({ ...product, soldCount: soldMap.get(product.id) ?? 0 });
   }
 
   async getProductById(id: string): Promise<ProductDTO | null> {
@@ -342,6 +501,7 @@ export class DemoStoreRepository implements StoreRepository {
           price: v.price,
           compareAtPrice: v.compareAtPrice ?? null,
           stockQty: v.stockQty,
+          lowStockThreshold: v.lowStockThreshold ?? 5,
           sortOrder: v.sortOrder ?? idx + 1,
         })),
       };
@@ -400,6 +560,7 @@ export class DemoStoreRepository implements StoreRepository {
               price: v.price,
               compareAtPrice: v.compareAtPrice ?? null,
               stockQty: v.stockQty,
+              lowStockThreshold: v.lowStockThreshold ?? 5,
               sortOrder: v.sortOrder ?? i + 1,
             }))
           : current.variants,
@@ -504,7 +665,6 @@ export class DemoStoreRepository implements StoreRepository {
     input: CreateOrderRecordInput
   ): Promise<OrderDTO> {
     return withSerializedWrite((state) => {
-      // Validate stock availability before mutating
       for (const item of input.items) {
         const product = state.products.find((p) => p.id === item.productId);
         if (!product) {
@@ -521,14 +681,12 @@ export class DemoStoreRepository implements StoreRepository {
         }
       }
 
-      // Decrement stock
       for (const item of input.items) {
         const product = state.products.find((p) => p.id === item.productId)!;
         const variant = product.variants.find((v) => v.id === item.variantId)!;
         variant.stockQty -= item.quantity;
       }
 
-      // Increment coupon usage if applied
       if (input.couponCode) {
         const coupon = state.coupons.find(
           (c) => c.code.toUpperCase() === input.couponCode!.toUpperCase()
@@ -648,6 +806,59 @@ export class DemoStoreRepository implements StoreRepository {
         updatedAt: new Date().toISOString(),
       };
       return structuredClone(state.orders[idx]);
+    });
+  }
+
+  async createContactMessage(
+    input: CreateContactMessageInput
+  ): Promise<ContactMessageDTO> {
+    return withSerializedWrite((state) => {
+      const msg: ContactMessageDTO = {
+        id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        name: input.name,
+        phone: input.phone || null,
+        email: input.email,
+        subject: input.subject || null,
+        message: input.message,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      };
+      state.messages.unshift(msg);
+      return structuredClone(msg);
+    });
+  }
+
+  async listContactMessages(): Promise<ContactMessageDTO[]> {
+    const state = loadState();
+    return structuredClone(
+      [...state.messages].sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+    );
+  }
+
+  async markContactMessageRead(
+    id: string,
+    isRead: boolean
+  ): Promise<ContactMessageDTO> {
+    return withSerializedWrite((state) => {
+      const idx = state.messages.findIndex((m) => m.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Message not found");
+      }
+      state.messages[idx] = { ...state.messages[idx], isRead };
+      return structuredClone(state.messages[idx]);
+    });
+  }
+
+  async deleteContactMessage(id: string): Promise<void> {
+    await withSerializedWrite((state) => {
+      const idx = state.messages.findIndex((m) => m.id === id);
+      if (idx === -1) {
+        throw new NotFoundError("Message not found");
+      }
+      state.messages.splice(idx, 1);
     });
   }
 

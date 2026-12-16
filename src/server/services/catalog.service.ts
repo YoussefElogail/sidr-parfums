@@ -1,7 +1,9 @@
 import { NotFoundError } from "@/lib/http/errors";
 import { getStoreRepository } from "@/server/repositories";
 import type {
+  CreateCategoryData,
   CreateProductData,
+  UpdateCategoryData,
   UpdateProductData,
 } from "@/server/repositories/store.repository";
 import type { ProductQueryParams } from "@/types/store";
@@ -10,6 +12,21 @@ export const catalogService = {
   async listCategories() {
     const repo = getStoreRepository();
     return repo.listCategories();
+  },
+
+  async createCategory(data: CreateCategoryData) {
+    const repo = getStoreRepository();
+    return repo.createCategory(data);
+  },
+
+  async updateCategory(id: string, data: UpdateCategoryData) {
+    const repo = getStoreRepository();
+    return repo.updateCategory(id, data);
+  },
+
+  async deleteCategory(id: string) {
+    const repo = getStoreRepository();
+    await repo.deleteCategory(id);
   },
 
   async listProducts(params: ProductQueryParams) {

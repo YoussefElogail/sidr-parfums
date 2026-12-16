@@ -8,6 +8,7 @@ import { dictionary } from "@/lib/i18n/dictionaries";
 import {
   cn,
   formatCurrency,
+  getVariantDiscountPercent,
   localizeBadge,
   localizeVariantLabel,
 } from "@/lib/utils";
@@ -36,6 +37,13 @@ export function ProductCard({ product }: { product: ProductDTO }) {
   const name = locale === "ar" ? product.nameAr : product.nameEn;
   const subtitle = locale === "ar" ? product.subtitleAr : product.subtitleEn;
   const badgeLabel = localizeBadge(product.badge, locale);
+  const discountPct = activeVariant
+    ? getVariantDiscountPercent(
+        activeVariant.price,
+        activeVariant.compareAtPrice
+      )
+    : null;
+
   const primaryImage = product.images[0] || "/images/products/royal-oud-1.jpg";
   const secondaryImage =
     product.images.length > 1 && product.images[1] !== primaryImage
@@ -89,16 +97,22 @@ export function ProductCard({ product }: { product: ProductDTO }) {
           />
         )}
 
-        {badgeLabel && (
-          <div className="absolute start-3 top-3 z-10">
+        {/* Badges */}
+        <div className="absolute start-3 top-3 z-10 flex flex-wrap gap-1.5">
+          {badgeLabel && (
             <Badge variant={product.badge === "Best Seller" ? "gold" : "default"}>
               {badgeLabel}
             </Badge>
-          </div>
-        )}
+          )}
+          {discountPct !== null && (
+            <Badge variant="dark">
+              {locale === "ar" ? `خصم ${discountPct}٪` : `-${discountPct}%`}
+            </Badge>
+          )}
+        </div>
 
         {/* Frosted Hover Pill */}
-        <span className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex items-center justify-center border border-canvas/60 bg-ink/75 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-canvas opacity-0 backdrop-blur-sm transition-all duration-300 translate-y-1 group-hover:translate-y-0 group-hover:opacity-100">
+        <span className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex translate-y-1 items-center justify-center border border-canvas/60 bg-ink/75 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-canvas opacity-0 backdrop-blur-sm transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
           {t.home.viewFragrance}
         </span>
       </Link>
@@ -109,23 +123,36 @@ export function ProductCard({ product }: { product: ProductDTO }) {
           <div className="flex items-start justify-between gap-2">
             <Link
               href={`/products/${product.slug}`}
-              className="font-editorial text-xl font-medium leading-tight text-ink transition-colors hover:text-gold"
+              className="line-clamp-2 font-editorial text-lg font-medium leading-tight text-ink transition-colors hover:text-gold"
             >
               {name}
             </Link>
             {activeVariant && (
-              <span className="shrink-0 whitespace-nowrap text-xs font-medium text-ink">
-                {formatCurrency(
-                  activeVariant.price,
-                  currency,
-                  settings.currencyRates,
-                  locale
-                )}
-              </span>
+              <div className="shrink-0 text-end">
+                <span className="block whitespace-nowrap text-xs font-medium text-ink">
+                  {formatCurrency(
+                    activeVariant.price,
+                    currency,
+                    settings.currencyRates,
+                    locale
+                  )}
+                </span>
+                {activeVariant.compareAtPrice &&
+                  activeVariant.compareAtPrice > activeVariant.price && (
+                    <span className="block whitespace-nowrap text-[10px] text-ink-muted line-through">
+                      {formatCurrency(
+                        activeVariant.compareAtPrice,
+                        currency,
+                        settings.currencyRates,
+                        locale
+                      )}
+                    </span>
+                  )}
+              </div>
             )}
           </div>
 
-          <p className="mt-1.5 line-clamp-1 text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+          <p className="mt-1.5 line-clamp-1 text-[10px] uppercase tracking-[0.1em] text-ink-muted">
             {subtitle}
           </p>
         </div>
