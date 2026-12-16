@@ -37,6 +37,7 @@ async function main() {
       defaultCurrency: DEFAULT_STORE_SETTINGS.defaultCurrency,
       currencyRates: DEFAULT_STORE_SETTINGS.currencyRates as unknown as object,
       whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
+      instapayHandle: DEFAULT_STORE_SETTINGS.instapayHandle,
       shippingFees: DEFAULT_STORE_SETTINGS.shippingFees as unknown as object,
       freeShippingMin: DEFAULT_STORE_SETTINGS.freeShippingMin,
       announcementAr: DEFAULT_STORE_SETTINGS.announcementAr,
@@ -53,6 +54,7 @@ async function main() {
       defaultCurrency: DEFAULT_STORE_SETTINGS.defaultCurrency,
       currencyRates: DEFAULT_STORE_SETTINGS.currencyRates as unknown as object,
       whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
+      instapayHandle: DEFAULT_STORE_SETTINGS.instapayHandle,
       shippingFees: DEFAULT_STORE_SETTINGS.shippingFees as unknown as object,
       freeShippingMin: DEFAULT_STORE_SETTINGS.freeShippingMin,
       announcementAr: DEFAULT_STORE_SETTINGS.announcementAr,
@@ -173,7 +175,9 @@ async function main() {
   for (const ord of DEFAULT_ORDERS) {
     await prisma.order.upsert({
       where: { orderNumber: ord.orderNumber },
-      update: {},
+      update: {
+        paymentMethod: ord.paymentMethod as PaymentMethod,
+      },
       create: {
         id: ord.id,
         orderNumber: ord.orderNumber,

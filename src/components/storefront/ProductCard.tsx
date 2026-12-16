@@ -2,15 +2,20 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
-import { cn, formatCurrency } from "@/lib/utils";
+import {
+  cn,
+  formatCurrency,
+  localizeBadge,
+  localizeVariantLabel,
+} from "@/lib/utils";
 import { useStoreUI } from "@/store/use-store-ui";
 import type { ProductDTO } from "@/types/store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 export function ProductCard({ product }: { product: ProductDTO }) {
   const locale = useStoreUI((s) => s.locale);
@@ -30,7 +35,12 @@ export function ProductCard({ product }: { product: ProductDTO }) {
 
   const name = locale === "ar" ? product.nameAr : product.nameEn;
   const subtitle = locale === "ar" ? product.subtitleAr : product.subtitleEn;
-  const imageSrc = product.images[0] || "/images/products/royal-oud-1.jpg";
+  const badgeLabel = localizeBadge(product.badge, locale);
+  const primaryImage = product.images[0] || "/images/products/royal-oud-1.jpg";
+  const secondaryImage =
+    product.images.length > 1 && product.images[1] !== primaryImage
+      ? product.images[1]
+      : null;
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -45,34 +55,52 @@ export function ProductCard({ product }: { product: ProductDTO }) {
       variantLabel: activeVariant.label,
       concentration: product.concentration,
       unitPriceEgp: activeVariant.price,
-      image: imageSrc,
+      image: primaryImage,
     });
 
-    toast.success(`${name} (${activeVariant.label}) — ${t.home.addedToBag}`);
+    toast.success(
+      `${name} (${localizeVariantLabel(activeVariant.label, locale)}) — ${t.home.addedToBag}`
+    );
     setCartOpen(true);
   };
 
   return (
-    <article className="group flex flex-col border border-border bg-canvas transition-colors hover:border-ink/40">
-      {/* Image Box */}
+    <Card className="group flex h-full flex-col transition-all duration-300 hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-[0_10px_30px_-15px_rgba(20,20,20,0.14)]">
+      {/* Image Box with Hover Lifestyle Swap */}
       <Link
         href={`/products/${product.slug}`}
         className="relative block aspect-[4/5] w-full overflow-hidden bg-surface"
       >
-        <motion.img
-          src={imageSrc}
+        <img
+          src={primaryImage}
           alt={name}
-          whileHover={{ scale: 1.03 }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-          className="h-full w-full object-cover"
+          className={cn(
+            "h-full w-full object-cover transition-all duration-700 ease-luxury",
+            secondaryImage
+              ? "group-hover:scale-105 group-hover:opacity-0"
+              : "group-hover:scale-105"
+          )}
         />
-        {product.badge && (
-          <div className="absolute start-3 top-3">
+        {secondaryImage && (
+          <img
+            src={secondaryImage}
+            alt={`${name} editorial`}
+            className="absolute inset-0 h-full w-full scale-105 object-cover opacity-0 transition-all duration-700 ease-luxury group-hover:scale-100 group-hover:opacity-100"
+          />
+        )}
+
+        {badgeLabel && (
+          <div className="absolute start-3 top-3 z-10">
             <Badge variant={product.badge === "Best Seller" ? "gold" : "default"}>
-              {product.badge}
+              {badgeLabel}
             </Badge>
           </div>
         )}
+
+        {/* Frosted Hover Pill */}
+        <span className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex items-center justify-center border border-canvas/60 bg-ink/75 py-2 text-[10px] font-medium uppercase tracking-[0.14em] text-canvas opacity-0 backdrop-blur-sm transition-all duration-300 translate-y-1 group-hover:translate-y-0 group-hover:opacity-100">
+          {t.home.viewFragrance}
+        </span>
       </Link>
 
       {/* Details */}
@@ -81,12 +109,12 @@ export function ProductCard({ product }: { product: ProductDTO }) {
           <div className="flex items-start justify-between gap-2">
             <Link
               href={`/products/${product.slug}`}
-              className="font-editorial text-xl font-medium leading-tight text-ink hover:text-gold transition-colors"
+              className="font-editorial text-xl font-medium leading-tight text-ink transition-colors hover:text-gold"
             >
               {name}
             </Link>
             {activeVariant && (
-              <span className="shrink-0 text-xs font-medium text-ink">
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium text-ink">
                 {formatCurrency(
                   activeVariant.price,
                   currency,
@@ -103,7 +131,7 @@ export function ProductCard({ product }: { product: ProductDTO }) {
         </div>
 
         {/* Volume Pills + Quick Add */}
-        <div className="mt-4 space-y-3 pt-3 border-t border-border">
+        <div className="mt-4 space-y-3 border-t border-border pt-3">
           <div className="flex flex-wrap gap-1.5">
             {product.variants.map((variant) => {
               const selected = variant.id === activeVariant?.id;
@@ -113,13 +141,13 @@ export function ProductCard({ product }: { product: ProductDTO }) {
                   type="button"
                   onClick={() => setSelectedVariantId(variant.id)}
                   className={cn(
-                    "border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.1em] transition-colors",
+                    "min-h-[34px] border px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.08em] transition-colors",
                     selected
                       ? "border-ink bg-ink text-canvas"
                       : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
                   )}
                 >
-                  {variant.label}
+                  {localizeVariantLabel(variant.label, locale)}
                 </button>
               );
             })}
@@ -128,7 +156,7 @@ export function ProductCard({ product }: { product: ProductDTO }) {
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="md"
             onClick={handleQuickAdd}
             disabled={!activeVariant || activeVariant.stockQty <= 0}
             className="w-full"
@@ -140,6 +168,6 @@ export function ProductCard({ product }: { product: ProductDTO }) {
           </Button>
         </div>
       </div>
-    </article>
+    </Card>
   );
 }

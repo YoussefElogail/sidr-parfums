@@ -10,6 +10,7 @@ export const dictionary = {
       searchPlaceholder: "Search fragrances, notes (Oud, Rose, Saffron)...",
       searchTitle: "Search Fragrances",
       noResults: "No matching fragrances found.",
+      clearSearch: "Clear",
     },
     hero: {
       eyebrow: "EXTRAIT DE PARFUM • CAIRO & DUBAI",
@@ -18,9 +19,47 @@ export const dictionary = {
         "Small-batch botanical extracts and rare Arabian resins, composed for unhurried rituals and intimate presence.",
       cta: "Explore The Collection",
       secondaryCta: "Discovery Set",
+      slides: [
+        {
+          image: "/images/hero-1.jpg",
+          eyebrow: "EXTRAIT DE PARFUM • CAIRO & DUBAI",
+          title: "Distilled from Silence, Aged in Amber.",
+          subtitle:
+            "Small-batch botanical extracts and rare Arabian resins, composed for unhurried rituals and intimate presence.",
+          cta: "Explore The Collection",
+          ctaHref: "/shop",
+          secondaryCta: "Discovery Set",
+          secondaryHref: "/shop?category=discovery-sets",
+          tone: "dark",
+        },
+        {
+          image: "/images/hero.jpg",
+          eyebrow: "HERITAGE & MINIMALISM",
+          title: "Rare Cambodian Oud, Poured by Hand.",
+          subtitle:
+            "32% pure extrait oil cold-macerated for six weeks in Cairo for deep, lingering warmth on skin.",
+          cta: "Shop Oud & Oriental",
+          ctaHref: "/shop?category=oud-oriental",
+          secondaryCta: "Our Story",
+          secondaryHref: "/story",
+          tone: "light",
+        },
+        {
+          image: "/images/atelier-craft.jpg",
+          eyebrow: "THE CAIRO ATELIER",
+          title: "Six Signature Extraits in Linen.",
+          subtitle:
+            "Experience Royal Oud, Cairo Fig, Taif Rose, and three house icons before choosing your full-size flacon.",
+          cta: "Order Discovery Set",
+          ctaHref: "/products/atelier-discovery-set",
+          secondaryCta: "View All Scents",
+          secondaryHref: "/shop",
+          tone: "dark",
+        },
+      ],
     },
     trust: [
-      { title: "Cash on Delivery", subtitle: "Egypt & GCC" },
+      { title: "COD & InstaPay", subtitle: "Egypt & GCC" },
       { title: "24–48h Delivery", subtitle: "Express Courier" },
       { title: "Complimentary Samples", subtitle: "2ml With Every Order" },
       { title: "100% Niche Oils", subtitle: "32% Extrait Concentration" },
@@ -45,6 +84,7 @@ export const dictionary = {
       discoveryCta: "Add Discovery Set",
       quickAdd: "Quick Add",
       addedToBag: "Added to your bag",
+      viewFragrance: "View Fragrance",
     },
     shop: {
       breadcrumbHome: "Home",
@@ -81,7 +121,8 @@ export const dictionary = {
       orderWhatsapp: "Order Quickly via WhatsApp",
       pyramidEyebrow: "OLFACTORY ARCHITECTURE",
       pyramidTitle: "THE FRAGRANCE PYRAMID",
-      pyramidNote: "Crafted at high Extrait concentration for a layered evolution on skin.",
+      pyramidNote:
+        "Crafted at high Extrait concentration for a layered evolution on skin.",
       topNotes: "01 / Top Notes",
       heartNotes: "02 / Heart Notes",
       baseNotes: "03 / Base Notes",
@@ -90,6 +131,23 @@ export const dictionary = {
       relatedEyebrow: "CURATED PAIRINGS",
       relatedTitle: "You May Also Like",
       reviews: "Reviews",
+      accordion: [
+        {
+          id: "craft",
+          title: "Concentration & Craftsmanship",
+          body: "Compounded in small batches in Cairo using up to 32% pure botanical and resinous oils, then cold-macerated for six weeks for rounded longevity.",
+        },
+        {
+          id: "delivery",
+          title: "Delivery & Payment (COD / InstaPay)",
+          body: "Same-day dispatch for Cairo orders before 2 PM, 24–48h across Egypt, and 2–4 business days to GCC. Pay Cash on Delivery, via InstaPay, or confirm through WhatsApp.",
+        },
+        {
+          id: "sample",
+          title: "Complimentary 2ml Sample & Exchange",
+          body: "Every full-size flacon ships with a matching 2ml test vial so you can wear the fragrance before breaking the sealed luxury presentation box.",
+        },
+      ],
     },
     cart: {
       title: "Your Bag",
@@ -97,9 +155,12 @@ export const dictionary = {
       emptySubtitle: "Explore our small-batch extraits and discovery sets.",
       exploreBtn: "Explore Collection",
       freeShippingUnlocked: "Complimentary Express Shipping unlocked",
-      freeShippingRemaining: "Add {amount} more for Complimentary Express Shipping",
+      freeShippingRemaining:
+        "Add {amount} more for Complimentary Express Shipping",
       complimentarySample: "Complimentary 2ml sample included with your order",
       promoPlaceholder: "Promo code (try SIDR10)",
+      promoMinWarning:
+        "Code {code} requires a minimum subtotal of {min} to apply.",
       apply: "Apply",
       remove: "Remove",
       subtotal: "Subtotal",
@@ -129,14 +190,24 @@ export const dictionary = {
       notes: "Delivery Notes (Optional)",
       notesPlaceholder: "Gate code, preferred delivery window, or gift message",
       paymentMethod: "3. Payment Method",
-      encrypted: "Encrypted & Verified",
+      encrypted: "Verified & Direct",
       codTitle: "Cash on Delivery (COD)",
       codDesc: "Pay in cash or via portable POS upon courier arrival.",
       mostPopular: "Most Popular",
-      cardTitle: "Credit / Debit Card or Apple Pay",
-      cardDesc: "Visa, Mastercard, Meeza, or Mada.",
+      instapayTitle: "InstaPay Transfer",
+      instapayDesc:
+        "Instant transfer from any Egyptian bank app or wallet with zero fees.",
+      instapayBadge: "Instant & Zero Fees",
+      instapayInstructions: "Transfer exact total to our verified InstaPay IPA:",
+      instapayCopy: "Copy IPA",
+      instapayCopied: "InstaPay address copied",
+      instapayRefLabel: "Transfer Reference / Last 4 Digits (Optional)",
+      instapayRefPlaceholder: "e.g. IP-4829 or sender name",
       waTitle: "Confirm & Pay via WhatsApp",
-      waDesc: "Finalize your order directly with our Cairo & Dubai concierge.",
+      waDesc:
+        "Finalize your order directly with our Cairo & Dubai concierge.",
+      waInlineNote:
+        "After clicking Complete Order, you will receive a direct WhatsApp link prefilled with your order number and items.",
       completeOrder: "Complete Order",
       submitting: "Processing Order...",
       trustCaption:
@@ -144,9 +215,15 @@ export const dictionary = {
       orderSummary: "Order Summary",
       giftNote:
         "Includes complimentary 2ml discovery sample & signature gift packaging.",
+      errName: "Please enter your full name (at least 2 characters).",
+      errPhone: "Please enter a valid mobile number (8–15 digits).",
+      errEmail: "Please enter a valid email address or leave it blank.",
+      errCity: "Please enter your city or governorate.",
+      errAddress: "Please enter your street address and building details.",
     },
     order: {
       thankYou: "Thank You For Your Order",
+      orderStatusTitle: "Order Status",
       orderPrefix: "ORDER",
       receivedMsg:
         "We've received your order and are preparing your fragrance with care.",
@@ -167,12 +244,16 @@ export const dictionary = {
       qty: "Qty",
       confirmWhatsapp: "Confirm & Track on WhatsApp",
       continueShopping: "Continue Shopping",
+      trackTitle: "Track Your Order",
       trackAnother: "Track Another Order",
       trackSubtitle:
         "Enter your order reference and phone number to view real-time atelier updates.",
       orderNumberLabel: "Order Number",
       phoneLabel: "Phone Number",
       trackBtn: "Track Order",
+      demoOrderHint: "Try Demo Order (SDR-10482)",
+      instapayReminder:
+        "Complete your InstaPay transfer to {handle} and send the screenshot on WhatsApp.",
     },
     footer: {
       newsletterTitle:
@@ -220,6 +301,7 @@ export const dictionary = {
       searchPlaceholder: "ابحث عن عطر أو نوتة (عود، ورد، زعفران)...",
       searchTitle: "البحث في العطور",
       noResults: "لا توجد عطور مطابقة لبحثك.",
+      clearSearch: "مسح",
     },
     hero: {
       eyebrow: "خلاصة عطر مركّزة • القاهرة ودبي",
@@ -228,9 +310,47 @@ export const dictionary = {
         "خلاصات نباتية بكميات محدودة وراتنجات عربية نادرة، صُممت لطقوس هادئة وحضور لا يُنسى.",
       cta: "استكشف المجموعة",
       secondaryCta: "مجموعة التجربة",
+      slides: [
+        {
+          image: "/images/hero-1.jpg",
+          eyebrow: "خلاصة عطر مركّزة • القاهرة ودبي",
+          title: "مُقطّر من السكون، مُعتّق في العنبر.",
+          subtitle:
+            "خلاصات نباتية بكميات محدودة وراتنجات عربية نادرة، صُممت لطقوس هادئة وحضور لا يُنسى.",
+          cta: "استكشف المجموعة",
+          ctaHref: "/shop",
+          secondaryCta: "مجموعة التجربة",
+          secondaryHref: "/shop?category=discovery-sets",
+          tone: "dark",
+        },
+        {
+          image: "/images/hero.jpg",
+          eyebrow: "إرث عربي بصياغة هادئة",
+          title: "عود كمبودي نادر، مُعبّأ يدوياً.",
+          subtitle:
+            "زيوت مركّزة بنسبة ٣٢٪ مُعتّقة على البارد لمدة ٦ أسابيع في القاهرة لثبات وفوحان استثنائي.",
+          cta: "تسوّق العود والشرقي",
+          ctaHref: "/shop?category=oud-oriental",
+          secondaryCta: "اقرأ قصتنا",
+          secondaryHref: "/story",
+          tone: "light",
+        },
+        {
+          image: "/images/atelier-craft.jpg",
+          eyebrow: "أتيليه القاهرة",
+          title: "ست خلاصات في علبة استكشاف فاخرة.",
+          subtitle:
+            "جرّب عود ملكي وتين القاهرة وورد الطائف قبل اقتناء الزجاجة الكاملة مع قسيمة خصم حصرية.",
+          cta: "اطلب مجموعة الاستكشاف",
+          ctaHref: "/products/atelier-discovery-set",
+          secondaryCta: "كل العطور",
+          secondaryHref: "/shop",
+          tone: "dark",
+        },
+      ],
     },
     trust: [
-      { title: "الدفع عند الاستلام", subtitle: "مصر والخليج" },
+      { title: "عند الاستلام وإنستا باي", subtitle: "مصر والخليج" },
       { title: "شحن خلال ٢٤–٤٨ ساعة", subtitle: "توصيل سريع" },
       { title: "عينات مجانية", subtitle: "٢ مل مع كل طلب" },
       { title: "زيوت نيش ١٠٠٪", subtitle: "تركيز Extrait ٣٢٪" },
@@ -255,6 +375,7 @@ export const dictionary = {
       discoveryCta: "أضف مجموعة الاستكشاف",
       quickAdd: "إضافة سريعة",
       addedToBag: "تمت الإضافة إلى حقيبتك",
+      viewFragrance: "عرض العطر",
     },
     shop: {
       breadcrumbHome: "الرئيسية",
@@ -299,6 +420,23 @@ export const dictionary = {
       relatedEyebrow: "توليفات مقترحة",
       relatedTitle: "قد يعجبك أيضاً",
       reviews: "تقييم",
+      accordion: [
+        {
+          id: "craft",
+          title: "التركيز وجودة الصياغة",
+          body: "تُحضّر كل دفعة يدوياً في القاهرة بتركيز يصل إلى ٣٢٪ من الزيوت والراتنجات النقية، وتُعتّق على البارد لمدة ٦ أسابيع لثبات يدوم طوال اليوم.",
+        },
+        {
+          id: "delivery",
+          title: "الشحن وطرق الدفع (عند الاستلام / إنستا باي)",
+          body: "توصيل سريع خلال ٢٤–٤٨ ساعة داخل مصر و٢–٤ أيام لدول الخليج. يمكنك الدفع عند الاستلام، التحويل عبر إنستا باي، أو التأكيد عبر واتساب.",
+        },
+        {
+          id: "sample",
+          title: "عينة ٢ مل مجانية وسياسة الاستبدال",
+          body: "تصل كل زجاجة كاملة مع عينة مجانية ٢ مل لتجربة العطر على بشرتك قبل فتح التغليف الأصلي للزجاجة.",
+        },
+      ],
     },
     cart: {
       title: "حقيبة التسوق",
@@ -309,6 +447,7 @@ export const dictionary = {
       freeShippingRemaining: "أضف {amount} للحصول على شحن سريع مجاني",
       complimentarySample: "عينة مجانية ٢ مل مرفقة مع طلبك",
       promoPlaceholder: "كود الخصم (جرّب SIDR10)",
+      promoMinWarning: "كود {code} يتطلب حد أدنى للطلب {min} لتطبيق الخصم.",
       apply: "تطبيق",
       remove: "حذف",
       subtotal: "المجموع الفرعي",
@@ -322,7 +461,7 @@ export const dictionary = {
     },
     checkout: {
       returnToBag: "العودة للحقيبة",
-      secureCheckout: "دفع آمن",
+      secureCheckout: "طلب آمن ومباشر",
       contactInfo: "١. بيانات التواصل",
       guestBadge: "طلب بدون تسجيل",
       fullName: "الاسم الكامل",
@@ -338,23 +477,37 @@ export const dictionary = {
       notes: "ملاحظات التوصيل (اختياري)",
       notesPlaceholder: "وقت التوصيل المفضل أو رسالة إهداء",
       paymentMethod: "٣. طريقة الدفع",
-      encrypted: "مشفر وموثق",
+      encrypted: "دفع مباشر وموثق",
       codTitle: "الدفع عند الاستلام (COD)",
       codDesc: "ادفع نقداً أو بالبطاقة عند وصول المندوب.",
       mostPopular: "الأكثر طلباً",
-      cardTitle: "بطاقة ائتمان / مدى / Apple Pay",
-      cardDesc: "فيزا، ماستركارد، ميزة، أو مدى.",
-      waTitle: "التأكيد والدفع عبر واتساب",
+      instapayTitle: "التحويل عبر إنستا باي (InstaPay)",
+      instapayDesc: "تحويل فوري بدون رسوم من أي تطبيق بنكي أو محفظة في مصر.",
+      instapayBadge: "تحويل فوري",
+      instapayInstructions: "حوّل إجمالي المبلغ لحساب إنستا باي الموثق:",
+      instapayCopy: "نسخ الحساب",
+      instapayCopied: "تم نسخ حساب إنستا باي",
+      instapayRefLabel: "رقم مرجع التحويل أو اسم المرسل (اختياري)",
+      instapayRefPlaceholder: "مثال: IP-4829 أو اسمك على إنستا باي",
+      waTitle: "التأكيد عبر واتساب",
       waDesc: "أنهِ تفاصيل طلبك مباشرة مع فريق خدمة العملاء.",
+      waInlineNote:
+        "بعد الضغط على تأكيد وإتمام الطلب، سيظهر لك رابط واتساب مباشر جاهز برقم الطلب وتفاصيل العطور.",
       completeOrder: "تأكيد وإتمام الطلب",
       submitting: "جاري تسجيل الطلب...",
       trustCaption:
         "لا يتطلب إنشاء حساب. شحن في نفس اليوم بالقاهرة ودبي للطلبات قبل ٢ ظهراً.",
       orderSummary: "ملخص الطلب",
       giftNote: "يشمل عينة تجريبية مجانية ٢ مل وتغليف هدايا فاخر.",
+      errName: "يرجى إدخال الاسم الكامل (حرفين على الأقل).",
+      errPhone: "يرجى إدخال رقم هاتف صحيح (٨ إلى ١٥ رقم).",
+      errEmail: "يرجى إدخال بريد إلكتروني صحيح أو تركه فارغاً.",
+      errCity: "يرجى إدخال المدينة أو المحافظة.",
+      errAddress: "يرجى إدخال العنوان بالتفصيل.",
     },
     order: {
       thankYou: "شكراً لثقتك وطلبك",
+      orderStatusTitle: "حالة طلبك",
       orderPrefix: "طلب رقم",
       receivedMsg: "تم استلام طلبك بنجاح، ونعمل الآن على تجهيزه بعناية.",
       stages: [
@@ -374,11 +527,15 @@ export const dictionary = {
       qty: "الكمية",
       confirmWhatsapp: "تأكيد ومتابعة عبر واتساب",
       continueShopping: "مواصلة التسوق",
+      trackTitle: "تتبع طلبك",
       trackAnother: "تتبع طلب آخر",
       trackSubtitle: "أدخل رقم الطلب ورقم الهاتف لمتابعة حالة التجهيز والشحن.",
       orderNumberLabel: "رقم الطلب",
       phoneLabel: "رقم الهاتف",
       trackBtn: "تتبع الطلب",
+      demoOrderHint: "جرّب طلب تجريبي (SDR-10482)",
+      instapayReminder:
+        "أكمل تحويل إنستا باي إلى {handle} وأرسل صورة التحويل عبر واتساب.",
     },
     footer: {
       newsletterTitle:

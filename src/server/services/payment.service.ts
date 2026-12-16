@@ -2,16 +2,17 @@ import type { OrderDTO, PaymentMethodType, StoreSettingsDTO } from "@/types/stor
 import { buildOrderWhatsappUrl } from "./whatsapp.service";
 
 export interface PaymentIntentResult {
-  provider: "cod" | "whatsapp" | "paymob_stub" | "moyasar_stub";
+  provider: "cod" | "instapay" | "whatsapp" | "paymob_stub" | "moyasar_stub";
   status: "confirmed" | "pending_redirect";
   redirectUrl: string | null;
   instructions: string;
 }
 
 /**
- * Payment adapter designed for clean regional gateway plug-in:
- * - COD & WHATSAPP work out of the box
- * - CARD includes ready extension hooks for Paymob (Egypt) & Moyasar/Tabby (GCC)
+ * Payment adapter tailored for Egypt & GCC stores:
+ * - COD: Cash or portable POS on delivery
+ * - INSTAPAY: Instant bank/wallet transfer via configurable IPA handle + WhatsApp receipt
+ * - WHATSAPP: Concierge-assisted order confirmation
  */
 export function resolvePaymentIntent(params: {
   order: OrderDTO;
@@ -33,15 +34,15 @@ export function resolvePaymentIntent(params: {
     };
   }
 
-  if (paymentMethod === "CARD") {
-    const isEgypt = order.country === "EG";
+  if (paymentMethod === "INSTAPAY") {
     return {
-      provider: isEgypt ? "paymob_stub" : "moyasar_stub",
-      status: "confirmed",
-      redirectUrl: null,
-      instructions: isEgypt
-        ? "Demo card payment authorized (Paymob integration hook ready)."
-        : "Demo card payment authorized (Moyasar/Tabby integration hook ready).",
+      provider: "instapay",
+      status: "pending_redirect",
+      redirectUrl: buildOrderWhatsappUrl(order, settings, locale),
+      instructions:
+        locale === "ar"
+          ? `يرجى التحويل عبر إنستا باي إلى ${settings.instapayHandle} وإرسال صورة التحويل عبر واتساب مع رقم الطلب.`
+          : `Transfer via InstaPay to ${settings.instapayHandle} and share the confirmation screenshot via WhatsApp with your order number.`,
     };
   }
 

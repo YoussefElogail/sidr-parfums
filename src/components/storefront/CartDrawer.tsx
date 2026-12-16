@@ -2,14 +2,19 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Minus, Plus, Sparkles, Tag, Trash2 } from "lucide-react";
+import { Minus, Plus, Sparkles, Tag, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
-import { formatCurrency } from "@/lib/utils";
-import { useStoreUI } from "@/store/use-store-ui";
+import {
+  formatCurrency,
+  localizeConcentration,
+  localizeVariantLabel,
+} from "@/lib/utils";
+import { calculatePromoDiscountEgp, useStoreUI } from "@/store/use-store-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GoldProgressBar } from "@/components/ui/motion";
+import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 export function CartDrawer() {
@@ -21,13 +26,17 @@ export function CartDrawer() {
   const setCartOpen = useStoreUI((s) => s.setCartOpen);
   const updateQuantity = useStoreUI((s) => s.updateQuantity);
   const removeFromCart = useStoreUI((s) => s.removeFromCart);
+  const appliedPromo = useStoreUI((s) => s.appliedPromo);
   const appliedPromoCode = useStoreUI((s) => s.appliedPromoCode);
-  const appliedPromoDiscountEgp = useStoreUI((s) => s.appliedPromoDiscountEgp);
   const setAppliedPromo = useStoreUI((s) => s.setAppliedPromo);
 
   const t = dictionary[locale];
   const [promoInput, setPromoInput] = React.useState(appliedPromoCode ?? "");
   const [applying, setApplying] = React.useState(false);
+
+  React.useEffect(() => {
+    setPromoInput(appliedPromoCode ?? "");
+  }, [appliedPromoCode]);
 
   const subtotalEgp = cart.reduce(
     (sum, item) => sum + item.unitPriceEgp * item.quantity,
@@ -35,11 +44,19 @@ export function CartDrawer() {
   );
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const discountEgp = Math.min(subtotalEgp, appliedPromoDiscountEgp);
+  const discountEgp = calculatePromoDiscountEgp(subtotalEgp, appliedPromo);
+  const promoBelowMin = Boolean(
+    appliedPromo &&
+      subtotalEgp > 0 &&
+      subtotalEgp < appliedPromo.minOrderAmount
+  );
   const netSubtotalEgp = Math.max(0, subtotalEgp - discountEgp);
   const freeMin = settings.freeShippingMin || 2000;
   const remainingForFreeEgp = Math.max(0, freeMin - netSubtotalEgp);
-  const progressPercent = Math.min(100, Math.round((netSubtotalEgp / freeMin) * 100));
+  const progressPercent = Math.min(
+    100,
+    Math.round((netSubtotalEgp / freeMin) * 100)
+  );
 
   const waClean = settings.whatsappNumber.replace(/\D/g, "");
   const whatsappText = encodeURIComponent(
@@ -69,11 +86,17 @@ export function CartDrawer() {
       const json = await res.json();
       if (!res.ok || !json.success) {
         toast.error(json?.error?.message ?? "Invalid promo code");
-        setAppliedPromo(null, 0);
+        setAppliedPromo(null);
         return;
       }
-      setAppliedPromo(json.data.coupon.code, json.data.discountEgp);
-      toast.success(`${json.data.coupon.code} applied`);
+      const coupon = json.data.coupon;
+      setAppliedPromo({
+        code: coupon.code,
+        discountType: coupon.discountType,
+        discountValue: coupon.discountValue,
+        minOrderAmount: coupon.minOrderAmount,
+      });
+      toast.success(`${coupon.code} applied`);
     } catch {
       toast.error("Could not validate promo code");
     } finally {
@@ -131,7 +154,7 @@ export function CartDrawer() {
                       <Link
                         href={`/products/${item.slug}`}
                         onClick={() => setCartOpen(false)}
-                        className="h-20 w-20 shrink-0 border border-border bg-surface overflow-hidden"
+                        className="h-20 w-20 shrink-0 overflow-hidden border border-border bg-surface"
                       >
                         <img
                           src={item.image}
@@ -150,11 +173,12 @@ export function CartDrawer() {
                             >
                               {itemName}
                             </Link>
-                            <p className="mt-0.5 text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                              {item.variantLabel} • {item.concentration}
+                            <p className="mt-0.5 text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                              {localizeVariantLabel(item.variantLabel, locale)} •{" "}
+                              {localizeConcentration(item.concentration, locale)}
                             </p>
                           </div>
-                          <span className="text-xs font-medium text-ink">
+                          <span className="whitespace-nowrap text-xs font-medium text-ink">
                             {formatCurrency(
                               item.unitPriceEgp * item.quantity,
                               currency,
@@ -165,18 +189,18 @@ export function CartDrawer() {
                         </div>
 
                         <div className="mt-3 flex items-center justify-between">
-                          <div className="inline-flex items-center border border-border">
+                          <div className="inline-flex h-9 items-center border border-border">
                             <button
                               type="button"
                               aria-label="Decrease quantity"
                               onClick={() =>
                                 updateQuantity(item.variantId, item.quantity - 1)
                               }
-                              className="px-2.5 py-1 text-ink-muted hover:text-ink"
+                              className="flex h-9 w-9 items-center justify-center text-ink-muted hover:text-ink"
                             >
-                              <Minus className="h-3 w-3" />
+                              <Minus className="h-3.5 w-3.5" />
                             </button>
-                            <span className="px-2.5 text-xs font-medium text-ink">
+                            <span className="min-w-[24px] text-center text-xs font-medium text-ink">
                               {item.quantity}
                             </span>
                             <button
@@ -185,18 +209,18 @@ export function CartDrawer() {
                               onClick={() =>
                                 updateQuantity(item.variantId, item.quantity + 1)
                               }
-                              className="px-2.5 py-1 text-ink-muted hover:text-ink"
+                              className="flex h-9 w-9 items-center justify-center text-ink-muted hover:text-ink"
                             >
-                              <Plus className="h-3 w-3" />
+                              <Plus className="h-3.5 w-3.5" />
                             </button>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => removeFromCart(item.variantId)}
-                            className="inline-flex items-center gap-1 text-[11px] text-ink-muted underline underline-offset-4 hover:text-danger"
+                            className="inline-flex min-h-[36px] items-center gap-1 text-[11px] text-ink-muted underline underline-offset-4 hover:text-danger"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                             {t.cart.remove}
                           </button>
                         </div>
@@ -232,10 +256,41 @@ export function CartDrawer() {
                   {t.cart.apply}
                 </Button>
               </form>
+
+              {appliedPromo && (
+                <div className="mt-2 flex items-center justify-between gap-2 border border-border bg-surface px-3 py-2 text-[11px]">
+                  <span className={promoBelowMin ? "text-danger" : "text-ink"}>
+                    {promoBelowMin
+                      ? t.cart.promoMinWarning
+                          .replace("{code}", appliedPromo.code)
+                          .replace(
+                            "{min}",
+                            formatCurrency(
+                              appliedPromo.minOrderAmount,
+                              currency,
+                              settings.currencyRates,
+                              locale
+                            )
+                          )
+                      : `${appliedPromo.code} (${appliedPromo.discountType === "PERCENT" ? `${appliedPromo.discountValue}%` : formatCurrency(appliedPromo.discountValue, currency, settings.currencyRates, locale)})`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t.cart.remove}
+                    onClick={() => {
+                      setAppliedPromo(null);
+                      setPromoInput("");
+                    }}
+                    className="p-1 text-ink-muted hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Sticky Footer Summary */}
-            <div className="border-t border-border bg-canvas px-6 py-5 space-y-3">
+            <div className="space-y-3 border-t border-border bg-canvas px-6 py-5">
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-ink-muted">
                   <span>{t.cart.subtotal}</span>
@@ -252,7 +307,7 @@ export function CartDrawer() {
                 {discountEgp > 0 && (
                   <div className="flex justify-between text-gold">
                     <span>
-                      {t.cart.discount} ({appliedPromoCode})
+                      {t.cart.discount} ({appliedPromo?.code})
                     </span>
                     <span>
                       -
@@ -277,7 +332,9 @@ export function CartDrawer() {
                   </span>
                 </div>
 
-                <div className="flex justify-between border-t border-border pt-2.5 text-sm font-medium text-ink">
+                <Separator className="my-2" />
+
+                <div className="flex justify-between text-sm font-medium text-ink">
                   <span>{t.cart.total}</span>
                   <span>
                     {formatCurrency(

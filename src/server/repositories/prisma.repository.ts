@@ -158,6 +158,7 @@ export class PrismaStoreRepository implements StoreRepository {
       defaultCurrency: (row.defaultCurrency as CurrencyCode) ?? "EGP",
       currencyRates: row.currencyRates as unknown as CurrencyRates,
       whatsappNumber: row.whatsappNumber,
+      instapayHandle: row.instapayHandle ?? DEFAULT_STORE_SETTINGS.instapayHandle,
       shippingFees: row.shippingFees as unknown as ShippingFeesByCountry,
       freeShippingMin: Number(row.freeShippingMin),
       announcementAr: row.announcementAr,
@@ -196,6 +197,7 @@ export class PrismaStoreRepository implements StoreRepository {
         defaultCurrency: merged.defaultCurrency,
         currencyRates: merged.currencyRates as unknown as Prisma.InputJsonValue,
         whatsappNumber: merged.whatsappNumber,
+        instapayHandle: merged.instapayHandle,
         shippingFees: merged.shippingFees as unknown as Prisma.InputJsonValue,
         freeShippingMin: merged.freeShippingMin,
         announcementAr: merged.announcementAr,
@@ -212,6 +214,7 @@ export class PrismaStoreRepository implements StoreRepository {
         defaultCurrency: merged.defaultCurrency,
         currencyRates: merged.currencyRates as unknown as Prisma.InputJsonValue,
         whatsappNumber: merged.whatsappNumber,
+        instapayHandle: merged.instapayHandle,
         shippingFees: merged.shippingFees as unknown as Prisma.InputJsonValue,
         freeShippingMin: merged.freeShippingMin,
         announcementAr: merged.announcementAr,
@@ -286,20 +289,19 @@ export class PrismaStoreRepository implements StoreRepository {
       });
     }
 
-    const getMin = (p: ProductDTO) =>
-      p.variants.length ? Math.min(...p.variants.map((v) => v.price)) : 0;
+    const getDefaultPrice = (p: ProductDTO) => p.variants[0]?.price ?? 0;
 
     if (params.minPrice !== undefined) {
-      mapped = mapped.filter((p) => getMin(p) >= params.minPrice!);
+      mapped = mapped.filter((p) => getDefaultPrice(p) >= params.minPrice!);
     }
     if (params.maxPrice !== undefined) {
-      mapped = mapped.filter((p) => getMin(p) <= params.maxPrice!);
+      mapped = mapped.filter((p) => getDefaultPrice(p) <= params.maxPrice!);
     }
 
     if (params.sort === "price-asc") {
-      mapped.sort((a, b) => getMin(a) - getMin(b));
+      mapped.sort((a, b) => getDefaultPrice(a) - getDefaultPrice(b));
     } else if (params.sort === "price-desc") {
-      mapped.sort((a, b) => getMin(b) - getMin(a));
+      mapped.sort((a, b) => getDefaultPrice(b) - getDefaultPrice(a));
     } else if (params.sort === "best-sellers") {
       mapped.sort(
         (a, b) =>

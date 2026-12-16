@@ -34,6 +34,7 @@ export const updateStoreSettingsSchema = z.object({
     .trim()
     .regex(/^[0-9]{8,15}$/, "WhatsApp number must contain digits only (e.g. 201000000000)")
     .optional(),
+  instapayHandle: z.string().trim().min(3).max(80).optional(),
   shippingFees: z.record(z.coerce.number().nonnegative()).optional(),
   freeShippingMin: z.coerce.number().nonnegative().optional(),
   announcementAr: z.string().trim().min(2).optional(),

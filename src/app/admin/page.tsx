@@ -36,6 +36,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 type AdminTab = "overview" | "orders" | "products" | "coupons" | "settings";
 
@@ -123,6 +131,7 @@ export default function AdminDashboardPage() {
     announcementEn: settings.announcementEn,
     announcementAr: settings.announcementAr,
     whatsappNumber: settings.whatsappNumber,
+    instapayHandle: settings.instapayHandle ?? "sidrparfums@instapay",
     freeShippingMin: String(settings.freeShippingMin),
     egShipping: String(settings.shippingFees.EG ?? 95),
     saShipping: String(settings.shippingFees.SA ?? 450),
@@ -135,6 +144,7 @@ export default function AdminDashboardPage() {
       announcementEn: settings.announcementEn,
       announcementAr: settings.announcementAr,
       whatsappNumber: settings.whatsappNumber,
+      instapayHandle: settings.instapayHandle ?? "sidrparfums@instapay",
       freeShippingMin: String(settings.freeShippingMin),
       egShipping: String(settings.shippingFees.EG ?? 95),
       saShipping: String(settings.shippingFees.SA ?? 450),
@@ -360,6 +370,7 @@ export default function AdminDashboardPage() {
         announcementEn: settingsForm.announcementEn,
         announcementAr: settingsForm.announcementAr,
         whatsappNumber: settingsForm.whatsappNumber.replace(/\D/g, ""),
+        instapayHandle: settingsForm.instapayHandle.trim(),
         freeShippingMin: Number(settingsForm.freeShippingMin),
         shippingFees: {
           ...settings.shippingFees,
@@ -755,6 +766,9 @@ export default function AdminDashboardPage() {
                   <p className="mt-2 text-xs text-ink-muted">
                     WhatsApp Concierge: +{settings.whatsappNumber}
                   </p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    InstaPay IPA: {settings.instapayHandle}
+                  </p>
                   <Button
                     type="button"
                     variant="outline"
@@ -780,18 +794,24 @@ export default function AdminDashboardPage() {
                 placeholder="Search order #, customer, city..."
                 className="max-w-xs"
               />
-              <select
-                value={orderStatusFilter}
-                onChange={(e) => setOrderStatusFilter(e.target.value)}
-                className="h-10 border border-border bg-canvas px-3 text-xs uppercase tracking-[0.1em]"
+              <Select
+                value={orderStatusFilter || "ALL"}
+                onValueChange={(val) =>
+                  setOrderStatusFilter(val === "ALL" ? "" : val)
+                }
               >
-                <option value="">All Statuses</option>
-                {ORDER_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-[180px] text-xs uppercase tracking-[0.1em]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  {ORDER_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="overflow-x-auto">
@@ -840,22 +860,26 @@ export default function AdminDashboardPage() {
                         </Badge>
                       </td>
                       <td className="py-3.5 whitespace-nowrap">
-                        <select
+                        <Select
                           value={ord.status}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             handleUpdateOrderStatus(
                               ord.id,
-                              e.target.value as OrderStatusType
+                              val as OrderStatusType
                             )
                           }
-                          className="h-8 border border-border bg-canvas px-2 text-[11px]"
                         >
-                          {ORDER_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
+                          <SelectTrigger className="h-8 w-[135px] px-2.5 text-[11px]">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {ORDER_STATUSES.map((s) => (
+                              <SelectItem key={s} value={s}>
+                                {s}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </td>
                     </tr>
                   ))}
@@ -1079,9 +1103,9 @@ export default function AdminDashboardPage() {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                <Label className="mb-1.5">
                   WhatsApp Concierge Number
-                </label>
+                </Label>
                 <Input
                   value={settingsForm.whatsappNumber}
                   onChange={(e) =>
@@ -1093,9 +1117,24 @@ export default function AdminDashboardPage() {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                <Label className="mb-1.5">
+                  InstaPay Handle (IPA)
+                </Label>
+                <Input
+                  value={settingsForm.instapayHandle}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      instapayHandle: e.target.value,
+                    })
+                  }
+                  placeholder="sidrparfums@instapay"
+                />
+              </div>
+              <div>
+                <Label className="mb-1.5">
                   Free Shipping Threshold (EGP)
-                </label>
+                </Label>
                 <Input
                   type="number"
                   value={settingsForm.freeShippingMin}
@@ -1154,22 +1193,24 @@ export default function AdminDashboardPage() {
           </DialogHeader>
           <form onSubmit={handleCreateProduct} className="space-y-3.5">
             <div>
-              <label className="mb-1 block text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                Category
-              </label>
-              <select
+              <Label className="mb-1.5">Category</Label>
+              <Select
                 value={newProd.categoryId}
-                onChange={(e) =>
-                  setNewProd({ ...newProd, categoryId: e.target.value })
+                onValueChange={(val) =>
+                  setNewProd({ ...newProd, categoryId: val })
                 }
-                className="h-10 w-full border border-border bg-canvas px-3 text-sm"
               >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameEn}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.nameEn}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Input
@@ -1241,19 +1282,23 @@ export default function AdminDashboardPage() {
               className="uppercase"
             />
             <div className="grid grid-cols-2 gap-3">
-              <select
+              <Select
                 value={newCoupon.discountType}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   setNewCoupon({
                     ...newCoupon,
-                    discountType: e.target.value as "PERCENT" | "FIXED",
+                    discountType: val as "PERCENT" | "FIXED",
                   })
                 }
-                className="h-10 border border-border bg-canvas px-3 text-sm"
               >
-                <option value="PERCENT">Percent (%)</option>
-                <option value="FIXED">Fixed (EGP)</option>
-              </select>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PERCENT">Percent (%)</SelectItem>
+                  <SelectItem value="FIXED">Fixed (EGP)</SelectItem>
+                </SelectContent>
+              </Select>
               <Input
                 required
                 type="number"

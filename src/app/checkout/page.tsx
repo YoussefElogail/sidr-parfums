@@ -3,22 +3,45 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
-  CreditCard,
+  Banknote,
+  Check,
+  Copy,
   Lock,
   MessageCircle,
+  Smartphone,
   Sparkles,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
-import { cn, formatCurrency } from "@/lib/utils";
-import { useStoreUI } from "@/store/use-store-ui";
+import {
+  cn,
+  formatCurrency,
+  localizeConcentration,
+  localizeVariantLabel,
+} from "@/lib/utils";
+import { calculatePromoDiscountEgp, useStoreUI } from "@/store/use-store-ui";
 import type { PaymentMethodType } from "@/types/store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { LUXURY_EASE } from "@/components/ui/motion";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { CartDrawer } from "@/components/storefront/CartDrawer";
 
 const DIAL_CODES = [
   { code: "+20", country: "EG", label: "+20 (EG)" },
@@ -29,12 +52,55 @@ const DIAL_CODES = [
 ];
 
 const COUNTRIES = [
-  { code: "EG", en: "Egypt", ar: "مصر", defaultCity: "Cairo" },
-  { code: "SA", en: "Saudi Arabia", ar: "المملكة العربية السعودية", defaultCity: "Riyadh" },
-  { code: "AE", en: "United Arab Emirates", ar: "الإمارات العربية المتحدة", defaultCity: "Dubai" },
-  { code: "KW", en: "Kuwait", ar: "الكويت", defaultCity: "Kuwait City" },
-  { code: "QA", en: "Qatar", ar: "قطر", defaultCity: "Doha" },
+  {
+    code: "EG",
+    en: "Egypt",
+    ar: "مصر",
+    defaultCityEn: "Cairo",
+    defaultCityAr: "القاهرة",
+    dialCode: "+20",
+  },
+  {
+    code: "SA",
+    en: "Saudi Arabia",
+    ar: "المملكة العربية السعودية",
+    defaultCityEn: "Riyadh",
+    defaultCityAr: "الرياض",
+    dialCode: "+966",
+  },
+  {
+    code: "AE",
+    en: "United Arab Emirates",
+    ar: "الإمارات العربية المتحدة",
+    defaultCityEn: "Dubai",
+    defaultCityAr: "دبي",
+    dialCode: "+971",
+  },
+  {
+    code: "KW",
+    en: "Kuwait",
+    ar: "الكويت",
+    defaultCityEn: "Kuwait City",
+    defaultCityAr: "مدينة الكويت",
+    dialCode: "+965",
+  },
+  {
+    code: "QA",
+    en: "Qatar",
+    ar: "قطر",
+    defaultCityEn: "Doha",
+    defaultCityAr: "الدوحة",
+    dialCode: "+974",
+  },
 ];
+
+interface FormErrors {
+  customerName?: string;
+  phoneLocal?: string;
+  customerEmail?: string;
+  city?: string;
+  address?: string;
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -42,9 +108,10 @@ export default function CheckoutPage() {
   const currency = useStoreUI((s) => s.currency);
   const settings = useStoreUI((s) => s.settings);
   const cart = useStoreUI((s) => s.cart);
+  const appliedPromo = useStoreUI((s) => s.appliedPromo);
   const appliedPromoCode = useStoreUI((s) => s.appliedPromoCode);
-  const appliedPromoDiscountEgp = useStoreUI((s) => s.appliedPromoDiscountEgp);
   const setAppliedPromo = useStoreUI((s) => s.setAppliedPromo);
+  const setCartOpen = useStoreUI((s) => s.setCartOpen);
   const clearCart = useStoreUI((s) => s.clearCart);
 
   const t = dictionary[locale];
@@ -56,24 +123,53 @@ export default function CheckoutPage() {
   const [phoneLocal, setPhoneLocal] = React.useState("");
   const [customerEmail, setCustomerEmail] = React.useState("");
   const [country, setCountry] = React.useState("EG");
-  const [city, setCity] = React.useState("Cairo");
+  const [city, setCity] = React.useState(locale === "ar" ? "القاهرة" : "Cairo");
   const [address, setAddress] = React.useState("");
   const [notes, setNotes] = React.useState("");
-  const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodType>("COD");
+  const [instapayRef, setInstapayRef] = React.useState("");
+  const [copiedIpa, setCopiedIpa] = React.useState(false);
+  const [paymentMethod, setPaymentMethod] =
+    React.useState<PaymentMethodType>("COD");
   const [promoInput, setPromoInput] = React.useState(appliedPromoCode ?? "");
+  const [errors, setErrors] = React.useState<FormErrors>({});
   const [submitting, setSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    setPromoInput(appliedPromoCode ?? "");
+  }, [appliedPromoCode]);
 
   const subtotalEgp = cart.reduce(
     (sum, item) => sum + item.unitPriceEgp * item.quantity,
     0
   );
-  const discountEgp = Math.min(subtotalEgp, appliedPromoDiscountEgp);
+  const discountEgp = calculatePromoDiscountEgp(subtotalEgp, appliedPromo);
   const netSubtotalEgp = Math.max(0, subtotalEgp - discountEgp);
   const shippingFeeEgp =
     netSubtotalEgp >= (settings.freeShippingMin || 2000)
       ? 0
       : settings.shippingFees[country] ?? settings.shippingFees.EG ?? 95;
   const totalEgp = netSubtotalEgp + shippingFeeEgp;
+
+  const handleCountryChange = (nextCode: string) => {
+    setCountry(nextCode);
+    const match = COUNTRIES.find((c) => c.code === nextCode);
+    if (match) {
+      setCity(locale === "ar" ? match.defaultCityAr : match.defaultCityEn);
+      setDialCode(match.dialCode);
+      setErrors((prev) => ({ ...prev, city: undefined }));
+    }
+  };
+
+  const handleCopyIpa = async () => {
+    try {
+      await navigator.clipboard.writeText(settings.instapayHandle);
+      setCopiedIpa(true);
+      toast.success(t.checkout.instapayCopied);
+      setTimeout(() => setCopiedIpa(false), 2000);
+    } catch {
+      toast.success(settings.instapayHandle);
+    }
+  };
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,11 +187,42 @@ export default function CheckoutPage() {
     const json = await res.json();
     if (!res.ok || !json.success) {
       toast.error(json?.error?.message ?? "Invalid promo code");
-      setAppliedPromo(null, 0);
+      setAppliedPromo(null);
       return;
     }
-    setAppliedPromo(json.data.coupon.code, json.data.discountEgp);
-    toast.success(`${json.data.coupon.code} applied`);
+    const coupon = json.data.coupon;
+    setAppliedPromo({
+      code: coupon.code,
+      discountType: coupon.discountType,
+      discountValue: coupon.discountValue,
+      minOrderAmount: coupon.minOrderAmount,
+    });
+    toast.success(`${coupon.code} applied`);
+  };
+
+  const validateForm = (): boolean => {
+    const nextErrors: FormErrors = {};
+    if (customerName.trim().length < 2) {
+      nextErrors.customerName = t.checkout.errName;
+    }
+    const digits = phoneLocal.replace(/\D/g, "");
+    if (digits.length < 8 || digits.length > 14) {
+      nextErrors.phoneLocal = t.checkout.errPhone;
+    }
+    if (
+      customerEmail.trim().length > 0 &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())
+    ) {
+      nextErrors.customerEmail = t.checkout.errEmail;
+    }
+    if (city.trim().length < 2) {
+      nextErrors.city = t.checkout.errCity;
+    }
+    if (address.trim().length < 5) {
+      nextErrors.address = t.checkout.errAddress;
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -104,25 +231,43 @@ export default function CheckoutPage() {
       toast.error(t.cart.emptyTitle);
       return;
     }
+    if (!validateForm()) {
+      toast.error(
+        locale === "ar"
+          ? "يرجى مراجعة الحقول المطلوبة"
+          : "Please check the highlighted fields"
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
       const fullPhone = `${dialCode}${phoneLocal.replace(/\D/g, "")}`;
+      const combinedNotes = [
+        notes.trim(),
+        paymentMethod === "INSTAPAY" && instapayRef.trim()
+          ? `InstaPay Ref: ${instapayRef.trim()}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" | ");
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName,
+          customerName: customerName.trim(),
           customerPhone: fullPhone,
-          customerEmail,
+          customerEmail: customerEmail.trim(),
           country,
-          city,
-          address,
-          notes: notes || undefined,
+          city: city.trim(),
+          address: address.trim(),
+          notes: combinedNotes || undefined,
           currency,
           locale,
           paymentMethod,
-          couponCode: appliedPromoCode || undefined,
+          couponCode:
+            discountEgp > 0 && appliedPromoCode ? appliedPromoCode : undefined,
           items: cart.map((item) => ({
             productId: item.productId,
             variantId: item.variantId,
@@ -142,7 +287,7 @@ export default function CheckoutPage() {
         JSON.stringify(json.data)
       );
       clearCart();
-      router.push(`/orders/${json.data.order.orderNumber}`);
+      router.push(`/orders/${json.data.order.orderNumber}?placed=1`);
     } catch {
       toast.error("Network error while placing order");
     } finally {
@@ -150,18 +295,50 @@ export default function CheckoutPage() {
     }
   };
 
+  const paymentOptions: Array<{
+    id: PaymentMethodType;
+    title: string;
+    desc: string;
+    badge?: string;
+    icon: typeof Banknote;
+  }> = [
+    {
+      id: "COD",
+      title: t.checkout.codTitle,
+      desc: t.checkout.codDesc,
+      badge: t.checkout.mostPopular,
+      icon: Banknote,
+    },
+    {
+      id: "INSTAPAY",
+      title: t.checkout.instapayTitle,
+      desc: t.checkout.instapayDesc,
+      badge: t.checkout.instapayBadge,
+      icon: Smartphone,
+    },
+    {
+      id: "WHATSAPP",
+      title: t.checkout.waTitle,
+      desc: t.checkout.waDesc,
+      icon: MessageCircle,
+    },
+  ];
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {/* Distraction-free Checkout Header */}
-      <header className="border-b border-border bg-canvas">
+      <header className="sticky top-0 z-30 border-b border-border bg-canvas/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-4 sm:px-8">
-          <Link
-            href="/shop"
-            className="inline-flex items-center gap-2 text-xs text-ink-muted hover:text-ink"
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setCartOpen(true)}
+            className="px-2 text-ink-muted hover:text-ink"
           >
             <BackArrow className="h-3.5 w-3.5" />
             <span>{t.checkout.returnToBag}</span>
-          </Link>
+          </Button>
 
           <Link
             href="/"
@@ -179,16 +356,17 @@ export default function CheckoutPage() {
 
       <main className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8 sm:py-14">
         {cart.length === 0 ? (
-          <div className="border border-border bg-surface p-12 text-center">
+          <Card className="bg-surface p-12 text-center">
             <p className="font-editorial text-3xl text-ink">{t.cart.emptyTitle}</p>
             <Button asChild size="lg" className="mt-6">
               <Link href="/shop">{t.cart.exploreBtn}</Link>
             </Button>
-          </div>
+          </Card>
         ) : (
           <form
+            noValidate
             onSubmit={handleSubmit}
-            className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12"
+            className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12"
           >
             {/* Left Column: Form */}
             <div className="space-y-10 lg:col-span-7">
@@ -205,54 +383,92 @@ export default function CheckoutPage() {
 
                 <div className="space-y-4">
                   <div>
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    <Label htmlFor="checkout-name" className="mb-1.5">
                       {t.checkout.fullName} *
-                    </label>
+                    </Label>
                     <Input
-                      required
+                      id="checkout-name"
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        if (errors.customerName)
+                          setErrors({ ...errors, customerName: undefined });
+                      }}
                       placeholder={t.checkout.fullNamePlaceholder}
+                      className={cn(errors.customerName && "border-danger")}
                     />
+                    {errors.customerName && (
+                      <p className="mt-1 text-[11px] text-danger">
+                        {errors.customerName}
+                      </p>
+                    )}
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    <Label htmlFor="checkout-phone" className="mb-1.5">
                       {t.checkout.phone} *
-                    </label>
-                    <div className="flex">
-                      <select
+                    </Label>
+                    <div className="flex items-stretch">
+                      <Select
                         value={dialCode}
-                        onChange={(e) => setDialCode(e.target.value)}
-                        className="h-10 border border-e-0 border-border bg-surface px-3 text-xs font-medium text-ink focus:outline-none"
+                        onValueChange={setDialCode}
+                        dir={locale === "ar" ? "rtl" : "ltr"}
                       >
-                        {DIAL_CODES.map((d) => (
-                          <option key={d.code} value={d.code}>
-                            {d.label}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="w-[126px] shrink-0 border-e-0 bg-surface text-xs font-medium">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {DIAL_CODES.map((d) => (
+                            <SelectItem key={d.code} value={d.code}>
+                              {d.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <Input
-                        required
+                        id="checkout-phone"
                         type="tel"
                         value={phoneLocal}
-                        onChange={(e) => setPhoneLocal(e.target.value)}
+                        onChange={(e) => {
+                          setPhoneLocal(e.target.value);
+                          if (errors.phoneLocal)
+                            setErrors({ ...errors, phoneLocal: undefined });
+                        }}
                         placeholder="100 234 5678"
-                        className="flex-1"
+                        className={cn(
+                          "flex-1",
+                          errors.phoneLocal && "border-danger"
+                        )}
                       />
                     </div>
+                    {errors.phoneLocal && (
+                      <p className="mt-1 text-[11px] text-danger">
+                        {errors.phoneLocal}
+                      </p>
+                    )}
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    <Label htmlFor="checkout-email" className="mb-1.5">
                       {t.checkout.email}
-                    </label>
+                    </Label>
                     <Input
+                      id="checkout-email"
                       type="email"
                       value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerEmail(e.target.value);
+                        if (errors.customerEmail)
+                          setErrors({ ...errors, customerEmail: undefined });
+                      }}
                       placeholder="name@example.com"
+                      className={cn(errors.customerEmail && "border-danger")}
                     />
+                    {errors.customerEmail && (
+                      <p className="mt-1 text-[11px] text-danger">
+                        {errors.customerEmail}
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>
@@ -270,55 +486,74 @@ export default function CheckoutPage() {
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
-                      {t.checkout.country} *
-                    </label>
-                    <select
+                    <Label className="mb-1.5">{t.checkout.country} *</Label>
+                    <Select
                       value={country}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        setCountry(next);
-                        const match = COUNTRIES.find((c) => c.code === next);
-                        if (match) setCity(match.defaultCity);
-                      }}
-                      className="h-10 w-full border border-border bg-canvas px-3.5 text-sm text-ink focus:border-ink focus:outline-none"
+                      onValueChange={handleCountryChange}
+                      dir={locale === "ar" ? "rtl" : "ltr"}
                     >
-                      {COUNTRIES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {locale === "ar" ? c.ar : c.en}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {COUNTRIES.map((c) => (
+                          <SelectItem key={c.code} value={c.code}>
+                            {locale === "ar" ? c.ar : c.en}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    <Label htmlFor="checkout-city" className="mb-1.5">
                       {t.checkout.city} *
-                    </label>
+                    </Label>
                     <Input
-                      required
+                      id="checkout-city"
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => {
+                        setCity(e.target.value);
+                        if (errors.city)
+                          setErrors({ ...errors, city: undefined });
+                      }}
+                      className={cn(errors.city && "border-danger")}
                     />
+                    {errors.city && (
+                      <p className="mt-1 text-[11px] text-danger">
+                        {errors.city}
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    <Label htmlFor="checkout-address" className="mb-1.5">
                       {t.checkout.address} *
-                    </label>
+                    </Label>
                     <Input
-                      required
+                      id="checkout-address"
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
+                      onChange={(e) => {
+                        setAddress(e.target.value);
+                        if (errors.address)
+                          setErrors({ ...errors, address: undefined });
+                      }}
                       placeholder={t.checkout.addressPlaceholder}
+                      className={cn(errors.address && "border-danger")}
                     />
+                    {errors.address && (
+                      <p className="mt-1 text-[11px] text-danger">
+                        {errors.address}
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
+                    <Label htmlFor="checkout-notes" className="mb-1.5">
                       {t.checkout.notes}
-                    </label>
+                    </Label>
                     <Textarea
+                      id="checkout-notes"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder={t.checkout.notesPlaceholder}
@@ -327,7 +562,7 @@ export default function CheckoutPage() {
                 </div>
               </section>
 
-              {/* 3. Payment */}
+              {/* 3. Payment (COD / InstaPay / WhatsApp via Shadcn RadioGroup) */}
               <section>
                 <div className="mb-4 flex items-center justify-between border-b border-border pb-2.5">
                   <h2 className="text-[11px] font-medium uppercase tracking-[0.15em] text-ink">
@@ -338,72 +573,135 @@ export default function CheckoutPage() {
                   </span>
                 </div>
 
-                <div className="space-y-3">
-                  {[
-                    {
-                      id: "COD" as PaymentMethodType,
-                      title: t.checkout.codTitle,
-                      desc: t.checkout.codDesc,
-                      badge: t.checkout.mostPopular,
-                    },
-                    {
-                      id: "CARD" as PaymentMethodType,
-                      title: t.checkout.cardTitle,
-                      desc: t.checkout.cardDesc,
-                      icon: CreditCard,
-                    },
-                    {
-                      id: "WHATSAPP" as PaymentMethodType,
-                      title: t.checkout.waTitle,
-                      desc: t.checkout.waDesc,
-                      icon: MessageCircle,
-                    },
-                  ].map((option) => {
+                <RadioGroup
+                  value={paymentMethod}
+                  onValueChange={(val) =>
+                    setPaymentMethod(val as PaymentMethodType)
+                  }
+                  dir={locale === "ar" ? "rtl" : "ltr"}
+                >
+                  {paymentOptions.map((option) => {
                     const selected = paymentMethod === option.id;
                     const Icon = option.icon;
                     return (
-                      <button
+                      <div
                         key={option.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(option.id)}
                         className={cn(
-                          "flex w-full items-center justify-between gap-4 border p-4 text-start transition-colors",
+                          "border transition-colors",
                           selected
                             ? "border-ink bg-surface/60"
                             : "border-border bg-canvas hover:border-ink/50"
                         )}
                       >
-                        <div className="flex items-start gap-3.5">
-                          <span
-                            className={cn(
-                              "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border",
-                              selected
-                                ? "border-ink bg-ink"
-                                : "border-ink bg-canvas"
-                            )}
-                          >
-                            {selected && (
-                              <span className="h-1.5 w-1.5 bg-canvas" />
-                            )}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium text-ink">
-                              {option.title}
-                            </p>
-                            <p className="mt-0.5 text-xs text-ink-muted">
-                              {option.desc}
-                            </p>
+                        <label
+                          htmlFor={`pay-${option.id}`}
+                          className="flex w-full cursor-pointer items-center justify-between gap-4 p-4"
+                        >
+                          <div className="flex items-start gap-3.5">
+                            <RadioGroupItem
+                              id={`pay-${option.id}`}
+                              value={option.id}
+                              className="mt-0.5"
+                            />
+                            <div>
+                              <p className="text-sm font-medium text-ink">
+                                {option.title}
+                              </p>
+                              <p className="mt-0.5 text-xs text-ink-muted">
+                                {option.desc}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                        {option.badge ? (
-                          <Badge variant="gold">{option.badge}</Badge>
-                        ) : Icon ? (
-                          <Icon className="h-4 w-4 text-gold shrink-0" />
-                        ) : null}
-                      </button>
+                          {option.badge ? (
+                            <Badge variant="gold">{option.badge}</Badge>
+                          ) : (
+                            <Icon className="h-4 w-4 shrink-0 text-gold" />
+                          )}
+                        </label>
+
+                        <AnimatePresence initial={false}>
+                          {selected && option.id === "INSTAPAY" && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: "auto" }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.28, ease: LUXURY_EASE }}
+                              className="overflow-hidden border-t border-border bg-canvas/80"
+                            >
+                              <div className="space-y-3 p-4">
+                                <p className="text-xs text-ink-muted">
+                                  {t.checkout.instapayInstructions}
+                                </p>
+                                <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-3.5 py-2.5">
+                                  <div>
+                                    <span className="font-mono text-sm font-semibold text-ink">
+                                      {settings.instapayHandle}
+                                    </span>
+                                    <p className="mt-0.5 text-[11px] text-gold">
+                                      {formatCurrency(
+                                        totalEgp,
+                                        currency,
+                                        settings.currencyRates,
+                                        locale
+                                      )}
+                                    </p>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleCopyIpa}
+                                  >
+                                    {copiedIpa ? (
+                                      <Check className="h-3.5 w-3.5 text-gold" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                    {copiedIpa
+                                      ? t.checkout.instapayCopied
+                                      : t.checkout.instapayCopy}
+                                  </Button>
+                                </div>
+                                <div>
+                                  <Label
+                                    htmlFor="instapay-ref"
+                                    className="mb-1.5"
+                                  >
+                                    {t.checkout.instapayRefLabel}
+                                  </Label>
+                                  <Input
+                                    id="instapay-ref"
+                                    value={instapayRef}
+                                    onChange={(e) =>
+                                      setInstapayRef(e.target.value)
+                                    }
+                                    placeholder={
+                                      t.checkout.instapayRefPlaceholder
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            </motion.div>
+                          )}
+
+                          {selected && option.id === "WHATSAPP" && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: "auto" }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.25, ease: LUXURY_EASE }}
+                              className="overflow-hidden border-t border-border bg-canvas/80"
+                            >
+                              <p className="p-4 text-xs text-ink-muted">
+                                {t.checkout.waInlineNote}
+                              </p>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
                     );
                   })}
-                </div>
+                </RadioGroup>
               </section>
 
               <div>
@@ -430,7 +728,7 @@ export default function CheckoutPage() {
 
             {/* Right Column: Sticky Order Summary */}
             <div className="lg:col-span-5">
-              <div className="sticky top-8 border border-border bg-surface p-6 sm:p-8">
+              <Card className="sticky top-24 bg-surface p-6 sm:p-8">
                 <h2 className="font-editorial text-2xl font-normal text-ink">
                   {t.checkout.orderSummary}
                 </h2>
@@ -458,12 +756,13 @@ export default function CheckoutPage() {
                           <p className="font-editorial text-lg leading-tight text-ink">
                             {locale === "ar" ? item.nameAr : item.nameEn}
                           </p>
-                          <p className="text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                            {item.concentration} • {item.variantLabel}
+                          <p className="text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                            {localizeConcentration(item.concentration, locale)} •{" "}
+                            {localizeVariantLabel(item.variantLabel, locale)}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-medium text-ink">
+                      <span className="whitespace-nowrap text-xs font-medium text-ink">
                         {formatCurrency(
                           item.unitPriceEgp * item.quantity,
                           currency,
@@ -476,20 +775,56 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Promo Code */}
-                <div className="mt-5 flex gap-2">
-                  <Input
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder={t.cart.promoPlaceholder}
-                    className="uppercase text-xs"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleApplyPromo}
-                  >
-                    {t.cart.apply}
-                  </Button>
+                <div className="mt-5 space-y-2">
+                  <div className="flex gap-2">
+                    <Input
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value)}
+                      placeholder={t.cart.promoPlaceholder}
+                      className="text-xs uppercase"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleApplyPromo}
+                    >
+                      {t.cart.apply}
+                    </Button>
+                  </div>
+                  {appliedPromo && (
+                    <div className="flex items-center justify-between border border-border bg-canvas px-3 py-1.5 text-[11px]">
+                      <span
+                        className={
+                          discountEgp > 0 ? "text-gold" : "text-danger"
+                        }
+                      >
+                        {discountEgp > 0
+                          ? appliedPromo.code
+                          : t.cart.promoMinWarning
+                              .replace("{code}", appliedPromo.code)
+                              .replace(
+                                "{min}",
+                                formatCurrency(
+                                  appliedPromo.minOrderAmount,
+                                  currency,
+                                  settings.currencyRates,
+                                  locale
+                                )
+                              )}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={t.cart.remove}
+                        onClick={() => {
+                          setAppliedPromo(null);
+                          setPromoInput("");
+                        }}
+                        className="p-0.5 text-ink-muted hover:text-ink"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Breakdown */}
@@ -509,7 +844,7 @@ export default function CheckoutPage() {
                   {discountEgp > 0 && (
                     <div className="flex justify-between text-gold">
                       <span>
-                        {t.cart.discount} ({appliedPromoCode})
+                        {t.cart.discount} ({appliedPromo?.code})
                       </span>
                       <span>
                         -
@@ -541,7 +876,9 @@ export default function CheckoutPage() {
                     </span>
                   </div>
 
-                  <div className="flex items-baseline justify-between border-t border-border pt-4">
+                  <Separator className="my-2" />
+
+                  <div className="flex items-baseline justify-between pt-2">
                     <span className="text-xs font-medium uppercase tracking-[0.14em] text-ink">
                       {t.cart.total}
                     </span>
@@ -560,11 +897,13 @@ export default function CheckoutPage() {
                   <Sparkles className="h-4 w-4 shrink-0 text-gold" />
                   <span>{t.checkout.giftNote}</span>
                 </div>
-              </div>
+              </Card>
             </div>
           </form>
         )}
       </main>
+
+      <CartDrawer />
     </div>
   );
 }

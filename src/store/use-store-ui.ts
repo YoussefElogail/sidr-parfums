@@ -3,7 +3,12 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_STORE_SETTINGS } from "@/config/store.defaults";
-import type { CurrencyCode, Locale, StoreSettingsDTO } from "@/types/store";
+import type {
+  CurrencyCode,
+  DiscountType,
+  Locale,
+  StoreSettingsDTO,
+} from "@/types/store";
 
 export interface CartItem {
   productId: string;
@@ -18,11 +23,37 @@ export interface CartItem {
   quantity: number;
 }
 
+export interface AppliedPromo {
+  code: string;
+  discountType: DiscountType;
+  discountValue: number;
+  minOrderAmount: number;
+}
+
+export function calculatePromoDiscountEgp(
+  subtotalEgp: number,
+  promo: AppliedPromo | null
+): number {
+  if (!promo || subtotalEgp <= 0 || subtotalEgp < promo.minOrderAmount) {
+    return 0;
+  }
+  if (promo.discountType === "PERCENT") {
+    const raw = (subtotalEgp * promo.discountValue) / 100;
+    return Math.min(subtotalEgp, Math.round(raw * 100) / 100);
+  }
+  return Math.min(subtotalEgp, promo.discountValue);
+}
+
+function computeSubtotal(items: CartItem[]): number {
+  return items.reduce((sum, i) => sum + i.unitPriceEgp * i.quantity, 0);
+}
+
 interface StoreUIState {
   locale: Locale;
   currency: CurrencyCode;
   settings: StoreSettingsDTO;
   cart: CartItem[];
+  appliedPromo: AppliedPromo | null;
   appliedPromoCode: string | null;
   appliedPromoDiscountEgp: number;
   isCartOpen: boolean;
@@ -35,7 +66,7 @@ interface StoreUIState {
   setCartOpen: (open: boolean) => void;
   setSearchOpen: (open: boolean) => void;
   setMobileMenuOpen: (open: boolean) => void;
-  setAppliedPromo: (code: string | null, discountEgp: number) => void;
+  setAppliedPromo: (promo: AppliedPromo | null) => void;
 
   addToCart: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
   updateQuantity: (variantId: string, quantity: number) => void;
@@ -50,6 +81,7 @@ export const useStoreUI = create<StoreUIState>()(
       currency: "EGP",
       settings: DEFAULT_STORE_SETTINGS,
       cart: [],
+      appliedPromo: null,
       appliedPromoCode: null,
       appliedPromoDiscountEgp: 0,
       isCartOpen: false,
@@ -62,60 +94,102 @@ export const useStoreUI = create<StoreUIState>()(
       setCartOpen: (isCartOpen) => set({ isCartOpen }),
       setSearchOpen: (isSearchOpen) => set({ isSearchOpen }),
       setMobileMenuOpen: (isMobileMenuOpen) => set({ isMobileMenuOpen }),
-      setAppliedPromo: (appliedPromoCode, appliedPromoDiscountEgp) =>
-        set({ appliedPromoCode, appliedPromoDiscountEgp }),
+
+      setAppliedPromo: (promo) => {
+        const subtotal = computeSubtotal(get().cart);
+        const discount = calculatePromoDiscountEgp(subtotal, promo);
+        set({
+          appliedPromo: promo,
+          appliedPromoCode: promo ? promo.code : null,
+          appliedPromoDiscountEgp: discount,
+        });
+      },
 
       addToCart: (item, quantity = 1) => {
         const current = get().cart;
         const existingIndex = current.findIndex(
           (i) => i.variantId === item.variantId
         );
+        let nextCart: CartItem[];
         if (existingIndex > -1) {
-          const next = [...current];
-          next[existingIndex] = {
-            ...next[existingIndex],
-            quantity: Math.min(20, next[existingIndex].quantity + quantity),
+          nextCart = [...current];
+          nextCart[existingIndex] = {
+            ...nextCart[existingIndex],
+            quantity: Math.min(20, nextCart[existingIndex].quantity + quantity),
           };
-          set({ cart: next });
         } else {
-          set({ cart: [...current, { ...item, quantity }] });
+          nextCart = [...current, { ...item, quantity }];
         }
-      },
-
-      updateQuantity: (variantId, quantity) => {
-        if (quantity <= 0) {
-          set({
-            cart: get().cart.filter((i) => i.variantId !== variantId),
-          });
-          return;
-        }
+        const subtotal = computeSubtotal(nextCart);
+        const promo = get().appliedPromo;
         set({
-          cart: get().cart.map((i) =>
-            i.variantId === variantId
-              ? { ...i, quantity: Math.min(20, quantity) }
-              : i
-          ),
+          cart: nextCart,
+          appliedPromoDiscountEgp: calculatePromoDiscountEgp(subtotal, promo),
         });
       },
 
-      removeFromCart: (variantId) =>
+      updateQuantity: (variantId, quantity) => {
+        const nextCart =
+          quantity <= 0
+            ? get().cart.filter((i) => i.variantId !== variantId)
+            : get().cart.map((i) =>
+                i.variantId === variantId
+                  ? { ...i, quantity: Math.min(20, quantity) }
+                  : i
+              );
+
+        if (nextCart.length === 0) {
+          set({
+            cart: [],
+            appliedPromo: null,
+            appliedPromoCode: null,
+            appliedPromoDiscountEgp: 0,
+          });
+          return;
+        }
+
+        const subtotal = computeSubtotal(nextCart);
+        const promo = get().appliedPromo;
         set({
-          cart: get().cart.filter((i) => i.variantId !== variantId),
-        }),
+          cart: nextCart,
+          appliedPromoDiscountEgp: calculatePromoDiscountEgp(subtotal, promo),
+        });
+      },
+
+      removeFromCart: (variantId) => {
+        const nextCart = get().cart.filter((i) => i.variantId !== variantId);
+        if (nextCart.length === 0) {
+          set({
+            cart: [],
+            appliedPromo: null,
+            appliedPromoCode: null,
+            appliedPromoDiscountEgp: 0,
+          });
+          return;
+        }
+        const subtotal = computeSubtotal(nextCart);
+        const promo = get().appliedPromo;
+        set({
+          cart: nextCart,
+          appliedPromoDiscountEgp: calculatePromoDiscountEgp(subtotal, promo),
+        });
+      },
 
       clearCart: () =>
         set({
           cart: [],
+          appliedPromo: null,
           appliedPromoCode: null,
           appliedPromoDiscountEgp: 0,
         }),
     }),
     {
-      name: "sidr-store-v1",
+      name: "sidr-store-v2",
       partialize: (state) => ({
         locale: state.locale,
         currency: state.currency,
         cart: state.cart,
+        appliedPromo: state.appliedPromo,
         appliedPromoCode: state.appliedPromoCode,
         appliedPromoDiscountEgp: state.appliedPromoDiscountEgp,
       }),

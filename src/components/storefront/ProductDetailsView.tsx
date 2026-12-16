@@ -16,9 +16,20 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { dictionary } from "@/lib/i18n/dictionaries";
-import { cn, formatCurrency } from "@/lib/utils";
+import {
+  cn,
+  formatCurrency,
+  localizeConcentration,
+  localizeVariantLabel,
+} from "@/lib/utils";
 import { useStoreUI } from "@/store/use-store-ui";
 import type { ProductDTO } from "@/types/store";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +37,11 @@ import {
   CarouselItem,
   type CarouselApi,
 } from "@/components/ui/carousel";
-import { GoldProgressBar } from "@/components/ui/motion";
+import {
+  GoldProgressBar,
+  StaggerGrid,
+  StaggerItem,
+} from "@/components/ui/motion";
 import { ProductCard } from "./ProductCard";
 import { StoreShell } from "./StoreShell";
 
@@ -115,7 +130,9 @@ export function ProductDetailsView({
       },
       quantity
     );
-    toast.success(`${name} (${activeVariant.label}) — ${t.home.addedToBag}`);
+    toast.success(
+      `${name} (${localizeVariantLabel(activeVariant.label, locale)}) — ${t.home.addedToBag}`
+    );
     setCartOpen(true);
   };
 
@@ -128,7 +145,7 @@ export function ProductDetailsView({
 
   return (
     <StoreShell>
-      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-12">
+      <div className="mx-auto max-w-[1440px] px-4 py-8 pb-24 sm:px-8 sm:py-12 lg:pb-12">
         {/* Breadcrumb */}
         <nav className="mb-8 flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted">
           <Link href="/" className="hover:text-ink">
@@ -178,16 +195,16 @@ export function ProductDetailsView({
             </div>
 
             {images.length > 1 && (
-              <div className="mt-3 grid grid-cols-4 gap-3">
+              <div className="mt-3 grid grid-cols-4 gap-3 sm:grid-cols-5">
                 {images.map((src, idx) => (
                   <button
                     key={`${src}-thumb-${idx}`}
                     type="button"
                     onClick={() => carouselApi?.scrollTo(idx)}
                     className={cn(
-                      "aspect-square overflow-hidden border bg-surface transition-colors",
+                      "aspect-square overflow-hidden border bg-surface transition-all",
                       activeSlide === idx
-                        ? "border-ink"
+                        ? "border-ink ring-1 ring-ink"
                         : "border-border opacity-70 hover:opacity-100"
                     )}
                   >
@@ -205,7 +222,8 @@ export function ProductDetailsView({
           {/* Right: Purchase Box */}
           <div className="lg:col-span-5">
             <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-gold">
-              {product.concentration} • {t.shop.audiences[product.audience]}
+              {localizeConcentration(product.concentration, locale)} •{" "}
+              {t.shop.audiences[product.audience]}
             </p>
             <h1 className="mt-2 font-editorial text-4xl font-normal text-ink sm:text-5xl">
               {name}
@@ -272,14 +290,14 @@ export function ProductDetailsView({
                       type="button"
                       onClick={() => setSelectedVariantId(variant.id)}
                       className={cn(
-                        "border p-3 text-start transition-colors",
+                        "min-h-[56px] border p-3 text-start transition-colors",
                         selected
                           ? "border-ink bg-surface"
                           : "border-border bg-canvas hover:border-ink/50"
                       )}
                     >
                       <p className="text-xs font-medium text-ink">
-                        {variant.label}
+                        {localizeVariantLabel(variant.label, locale)}
                       </p>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
                         {formatCurrency(
@@ -303,7 +321,7 @@ export function ProductDetailsView({
                     type="button"
                     aria-label="Decrease"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="px-4 text-ink-muted hover:text-ink"
+                    className="flex h-12 w-11 items-center justify-center text-ink-muted hover:text-ink transition-colors"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
@@ -314,7 +332,7 @@ export function ProductDetailsView({
                     type="button"
                     aria-label="Increase"
                     onClick={() => setQuantity((q) => Math.min(20, q + 1))}
-                    className="px-4 text-ink-muted hover:text-ink"
+                    className="flex h-12 w-11 items-center justify-center text-ink-muted hover:text-ink transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -371,11 +389,24 @@ export function ProductDetailsView({
                 </p>
               </div>
             </div>
+
+            {/* Shadcn Craft & Shipping Accordion */}
+            <Accordion type="single" collapsible className="mt-2">
+              {t.pdp.accordion.map((item) => (
+                <AccordionItem key={item.id} value={item.id}>
+                  <AccordionTrigger>{item.title}</AccordionTrigger>
+                  <AccordionContent>{item.body}</AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
           </div>
         </div>
 
         {/* Fragrance Pyramid */}
-        <section id="fragrance-pyramid" className="mt-20 border-t border-border pt-14">
+        <section
+          id="fragrance-pyramid"
+          className="mt-20 border-t border-border pt-14"
+        >
           <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold">
@@ -390,13 +421,13 @@ export function ProductDetailsView({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 divide-y divide-border border border-border bg-surface/60 md:grid-cols-3 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
+          <StaggerGrid className="grid grid-cols-1 divide-y divide-border border border-border bg-surface/60 md:grid-cols-3 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
             {[
               { title: t.pdp.topNotes, notes: topNotes, Icon: Sparkles },
               { title: t.pdp.heartNotes, notes: heartNotes, Icon: Flower2 },
               { title: t.pdp.baseNotes, notes: baseNotes, Icon: Leaf },
             ].map(({ title, notes, Icon }) => (
-              <div key={title} className="p-6 sm:p-8">
+              <StaggerItem key={title} className="p-6 sm:p-8">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-muted">
                     {title}
@@ -413,9 +444,9 @@ export function ProductDetailsView({
                     </Badge>
                   ))}
                 </div>
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
 
           {/* Performance Meters */}
           <div className="mt-6 grid grid-cols-1 gap-6 border border-border bg-canvas p-6 md:grid-cols-2">
@@ -426,7 +457,9 @@ export function ProductDetailsView({
                 </span>
                 <span className="text-ink-muted">{longevityLabel}</span>
               </div>
-              <GoldProgressBar percent={Math.min(100, (longevityHours / 12) * 100)} />
+              <GoldProgressBar
+                percent={Math.min(100, (longevityHours / 12) * 100)}
+              />
             </div>
 
             <div>
@@ -469,6 +502,38 @@ export function ProductDetailsView({
           </section>
         )}
       </div>
+
+      {/* Sticky Mobile Add-to-Bag Bar */}
+      {activeVariant && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-canvas/95 px-4 py-3 backdrop-blur-md lg:hidden">
+          <div className="mx-auto flex max-w-[600px] items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="truncate text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                {localizeVariantLabel(activeVariant.label, locale)}
+              </p>
+              <p className="font-editorial text-xl leading-none text-ink">
+                {formatCurrency(
+                  activeVariant.price,
+                  currency,
+                  settings.currencyRates,
+                  locale
+                )}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              onClick={handleAddToBag}
+              disabled={activeVariant.stockQty <= 0}
+              className="flex-1 max-w-[230px]"
+            >
+              {activeVariant.stockQty <= 0
+                ? t.pdp.outOfStock
+                : t.pdp.addToBag}
+            </Button>
+          </div>
+        </div>
+      )}
     </StoreShell>
   );
 }

@@ -32,19 +32,25 @@ export default function StoryPage() {
 
               <div className="mt-8 grid grid-cols-3 gap-4 border-y border-border py-6">
                 <div>
-                  <p className="font-editorial text-3xl text-ink">32%</p>
+                  <p className="font-editorial text-3xl text-ink">
+                    {locale === "ar" ? "٣٢٪" : "32%"}
+                  </p>
                   <p className="mt-1 text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                     {locale === "ar" ? "تركيز الخلاصة" : "Extrait Oil"}
                   </p>
                 </div>
                 <div>
-                  <p className="font-editorial text-3xl text-ink">6 Wks</p>
+                  <p className="font-editorial text-3xl text-ink">
+                    {locale === "ar" ? "٦ أسابيع" : "6 Wks"}
+                  </p>
                   <p className="mt-1 text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                     {locale === "ar" ? "تعتيق بارد" : "Cold Maceration"}
                   </p>
                 </div>
                 <div>
-                  <p className="font-editorial text-3xl text-ink">Cairo</p>
+                  <p className="font-editorial text-3xl text-ink">
+                    {locale === "ar" ? "القاهرة" : "Cairo"}
+                  </p>
                   <p className="mt-1 text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                     {locale === "ar" ? "تعبئة يدوية" : "Hand-Poured"}
                   </p>
@@ -57,12 +63,25 @@ export default function StoryPage() {
             </RevealSection>
 
             <RevealSection delay={0.12} className="lg:col-span-6">
-              <div className="aspect-[4/3] overflow-hidden border border-border bg-surface">
-                <img
-                  src="/images/atelier.jpg"
-                  alt={t.home.atelierTitle}
-                  className="h-full w-full object-cover"
-                />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="aspect-[4/5] overflow-hidden border border-border bg-surface">
+                  <img
+                    src="/images/atelier-craft.jpg"
+                    alt={t.home.atelierTitle}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="aspect-[4/5] overflow-hidden border border-border bg-surface sm:mt-8">
+                  <img
+                    src="/images/atelier.jpg"
+                    alt={
+                      locale === "ar"
+                        ? "مكونات طبيعية نادرة في أتيليه سدر"
+                        : "Rare botanical resins in Sidr Atelier"
+                    }
+                    className="h-full w-full object-cover"
+                  />
+                </div>
               </div>
             </RevealSection>
           </div>

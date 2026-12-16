@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { dictionary } from "@/lib/i18n/dictionaries";
 import { formatCurrency } from "@/lib/utils";
 import { useStoreUI } from "@/store/use-store-ui";
@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function SearchDialog() {
   const locale = useStoreUI((s) => s.locale);
@@ -27,8 +28,17 @@ export function SearchDialog() {
   const [results, setResults] = React.useState<ProductDTO[]>([]);
   const [loading, setLoading] = React.useState(false);
 
+  // Clear stale search input and results whenever modal closes
+  React.useEffect(() => {
+    if (!isSearchOpen) {
+      setQuery("");
+      setResults([]);
+    }
+  }, [isSearchOpen]);
+
   React.useEffect(() => {
     if (!isSearchOpen) return;
+    let cancelled = false;
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
@@ -36,16 +46,19 @@ export function SearchDialog() {
           `/api/products?search=${encodeURIComponent(query.trim())}&limit=6`
         );
         const json = await res.json();
-        if (json?.success) {
+        if (!cancelled && json?.success) {
           setResults(json.data);
         }
       } catch {
-        setResults([]);
+        if (!cancelled) setResults([]);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-    }, 200);
-    return () => clearTimeout(timer);
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query, isSearchOpen]);
 
   return (
@@ -62,13 +75,33 @@ export function SearchDialog() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.nav.searchPlaceholder}
-            className="ps-10"
+            className="pe-10 ps-10"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={t.nav.clearSearch}
+              className="absolute end-3 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         <div className="mt-4 max-h-[340px] divide-y divide-border overflow-y-auto border-t border-border">
           {loading ? (
-            <p className="py-6 text-center text-xs text-ink-muted">...</p>
+            <div className="space-y-3 py-4">
+              {[1, 2, 3].map((row) => (
+                <div key={row} className="flex items-center gap-4 px-2">
+                  <Skeleton className="h-14 w-14 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-56" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : results.length === 0 ? (
             <p className="py-6 text-center text-xs text-ink-muted">
               {t.nav.noResults}
@@ -83,7 +116,7 @@ export function SearchDialog() {
                   key={prod.id}
                   href={`/products/${prod.slug}`}
                   onClick={() => setSearchOpen(false)}
-                  className="flex items-center gap-4 py-3 hover:bg-surface px-2 transition-colors"
+                  className="flex items-center gap-4 px-2 py-3 transition-colors hover:bg-surface"
                 >
                   <img
                     src={prod.images[0]}
@@ -96,7 +129,7 @@ export function SearchDialog() {
                       {sub}
                     </p>
                   </div>
-                  <span className="text-xs font-medium text-ink">
+                  <span className="whitespace-nowrap text-xs font-medium text-ink">
                     {formatCurrency(
                       minPrice,
                       currency,

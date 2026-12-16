@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +18,12 @@ import { useStoreUI } from "@/store/use-store-ui";
 import type { CategoryDTO, ProductDTO } from "@/types/store";
 import { Button } from "@/components/ui/button";
 import { Carousel, CarouselItem } from "@/components/ui/carousel";
-import { RevealSection } from "@/components/ui/motion";
+import {
+  LUXURY_EASE,
+  RevealSection,
+  StaggerGrid,
+  StaggerItem,
+} from "@/components/ui/motion";
 import { ProductCard } from "./ProductCard";
 import { StoreShell } from "./StoreShell";
 
@@ -66,50 +72,77 @@ export function HomeView({
 
   return (
     <StoreShell>
-      {/* 1. Editorial Hero */}
-      <section className="relative overflow-hidden border-b border-border bg-surface">
-        <div className="relative mx-auto min-h-[540px] max-w-[1440px] lg:min-h-[640px]">
-          <img
-            src="/images/hero.jpg"
-            alt={t.hero.title}
-            className="absolute inset-0 h-full w-full object-cover object-center rtl:-scale-x-100"
-          />
-          {/* Subtle scrim ensuring high contrast without hiding the bottle */}
-          <div className="absolute inset-0 bg-gradient-to-r from-canvas/95 via-canvas/75 to-transparent rtl:bg-gradient-to-l" />
+      {/* 1. 3-Slide Editorial Hero Carousel */}
+      <section className="relative overflow-hidden border-b border-border bg-ink">
+        <Carousel
+          direction={locale === "ar" ? "rtl" : "ltr"}
+          loop
+          autoplay
+          autoplayDelay={5500}
+          showArrows
+          showDots
+          dotsClassName="absolute inset-x-0 bottom-5 z-20"
+        >
+          {t.hero.slides.map((slide, idx) => (
+            <CarouselItem key={slide.image} className="basis-full">
+              <div className="relative mx-auto min-h-[520px] max-w-[1440px] lg:min-h-[620px]">
+                <img
+                  src={slide.image}
+                  alt={slide.title}
+                  className="absolute inset-0 h-full w-full object-cover object-center sm:object-right rtl:-scale-x-100"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#141414]/90 via-[#141414]/65 to-[#141414]/20 rtl:bg-gradient-to-l" />
 
-          <div className="relative z-10 flex min-h-[540px] items-center px-6 py-16 sm:px-12 lg:min-h-[640px]">
-            <RevealSection className="max-w-xl">
-              <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-gold">
-                {t.hero.eyebrow}
-              </p>
-              <h1 className="mt-4 font-editorial text-4xl font-normal leading-[1.08] tracking-tight text-ink sm:text-6xl">
-                {t.hero.title}
-              </h1>
-              <p className="mt-5 max-w-md text-sm leading-relaxed text-ink-muted sm:text-base">
-                {t.hero.subtitle}
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Button asChild size="lg">
-                  <Link href="/shop">{t.hero.cta}</Link>
-                </Button>
-                <Button asChild variant="outline" size="lg">
-                  <Link href="/shop?category=discovery-sets">
-                    {t.hero.secondaryCta}
-                  </Link>
-                </Button>
+                <div className="relative z-10 flex min-h-[520px] items-center px-6 py-16 sm:px-14 lg:min-h-[620px]">
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.7,
+                      delay: idx === 0 ? 0.08 : 0,
+                      ease: LUXURY_EASE,
+                    }}
+                    className="max-w-xl"
+                  >
+                    <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#E2C48A]">
+                      {slide.eyebrow}
+                    </p>
+                    <h1 className="mt-4 font-editorial text-4xl font-normal leading-[1.08] tracking-tight text-[#FAF8F5] sm:text-6xl">
+                      {slide.title}
+                    </h1>
+                    <p className="mt-5 max-w-md text-sm leading-relaxed text-[#E5DFD7] sm:text-base">
+                      {slide.subtitle}
+                    </p>
+                    <div className="mt-8 flex flex-wrap gap-3">
+                      <Button asChild variant="gold" size="lg">
+                        <Link href={slide.ctaHref}>{slide.cta}</Link>
+                      </Button>
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="lg"
+                        className="border-[#FAF8F5]/60 bg-[#141414]/40 text-[#FAF8F5] backdrop-blur-sm hover:bg-[#FAF8F5] hover:text-[#141414]"
+                      >
+                        <Link href={slide.secondaryHref}>
+                          {slide.secondaryCta}
+                        </Link>
+                      </Button>
+                    </div>
+                  </motion.div>
+                </div>
               </div>
-            </RevealSection>
-          </div>
-        </div>
+            </CarouselItem>
+          ))}
+        </Carousel>
       </section>
 
       {/* 2. Minimalist Trust Bar */}
       <section className="border-b border-border bg-canvas">
-        <div className="mx-auto grid max-w-[1440px] grid-cols-2 divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
+        <StaggerGrid className="mx-auto grid max-w-[1440px] grid-cols-2 divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
           {t.trust.map((item, idx) => {
             const Icon = trustIcons[idx] ?? Award;
             return (
-              <div
+              <StaggerItem
                 key={item.title}
                 className="flex items-center gap-3.5 px-5 py-5 sm:px-8"
               >
@@ -125,14 +158,14 @@ export function HomeView({
                     {item.subtitle}
                   </p>
                 </div>
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGrid>
       </section>
 
-      {/* 3. Best Sellers (4-column desktop grid + Embla Carousel on mobile) */}
-      <section className="mx-auto max-w-[1440px] px-4 py-16 sm:px-8 sm:py-20">
+      {/* 3. Best Sellers (Unified Carousel on mobile, 4-col Row on desktop — zero hidden duplicate DOM) */}
+      <section className="mx-auto max-w-[1440px] overflow-x-clip px-4 py-16 sm:px-8 sm:py-20">
         <RevealSection className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-gold">
@@ -151,26 +184,20 @@ export function HomeView({
           </Link>
         </RevealSection>
 
-        {/* Mobile Embla Carousel */}
-        <div className="lg:hidden">
-          <Carousel direction={locale === "ar" ? "rtl" : "ltr"} showArrows>
-            {bestSellers.map((product) => (
-              <CarouselItem
-                key={product.id}
-                className="basis-[82%] pe-4 sm:basis-[48%]"
-              >
-                <ProductCard product={product} />
-              </CarouselItem>
-            ))}
-          </Carousel>
-        </div>
-
-        {/* Desktop 4-col Grid */}
-        <div className="hidden grid-cols-4 gap-6 lg:grid">
+        <Carousel
+          direction={locale === "ar" ? "rtl" : "ltr"}
+          showArrows
+          className="-mx-2.5"
+        >
           {bestSellers.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <CarouselItem
+              key={product.id}
+              className="basis-[84%] px-2.5 sm:basis-1/2 lg:basis-1/4"
+            >
+              <ProductCard product={product} />
+            </CarouselItem>
           ))}
-        </div>
+        </Carousel>
       </section>
 
       {/* 4. Shop by Scent Family */}
@@ -185,40 +212,41 @@ export function HomeView({
             </h2>
           </RevealSection>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <StaggerGrid className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {initialCategories.map((cat) => {
               const title = locale === "ar" ? cat.nameAr : cat.nameEn;
               const desc =
                 locale === "ar" ? cat.descriptionAr : cat.descriptionEn;
               return (
-                <Link
-                  key={cat.id}
-                  href={`/shop?category=${cat.slug}`}
-                  className="group relative block aspect-[16/10] overflow-hidden border border-border bg-surface"
-                >
-                  <img
-                    src={cat.imageUrl || "/images/categories/oud-oriental.jpg"}
-                    alt={title}
-                    className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-canvas/95 via-canvas/35 to-transparent" />
-                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-6">
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-gold">
-                        {desc}
-                      </p>
-                      <h3 className="mt-1 font-editorial text-2xl font-medium text-ink sm:text-3xl">
-                        {title}
-                      </h3>
+                <StaggerItem key={cat.id}>
+                  <Link
+                    href={`/shop?category=${cat.slug}`}
+                    className="group relative block aspect-[16/10] overflow-hidden border border-border bg-ink"
+                  >
+                    <img
+                      src={cat.imageUrl || "/images/categories/oud-oriental.jpg"}
+                      alt={title}
+                      className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#141414]/90 via-[#141414]/40 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6">
+                      <div>
+                        <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#E2C48A]">
+                          {desc}
+                        </p>
+                        <h3 className="mt-1 font-editorial text-2xl font-medium text-[#FAF8F5] sm:text-3xl">
+                          {title}
+                        </h3>
+                      </div>
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#FAF8F5]/50 bg-[#141414]/70 text-[#FAF8F5] backdrop-blur-sm transition-colors group-hover:border-gold group-hover:bg-gold group-hover:text-white">
+                        <ArrowIcon className="h-4 w-4" strokeWidth={1.5} />
+                      </span>
                     </div>
-                    <span className="flex h-9 w-9 items-center justify-center border border-ink bg-canvas text-ink transition-colors group-hover:bg-ink group-hover:text-canvas">
-                      <ArrowIcon className="h-4 w-4" strokeWidth={1.5} />
-                    </span>
-                  </div>
-                </Link>
+                  </Link>
+                </StaggerItem>
               );
             })}
-          </div>
+          </StaggerGrid>
         </div>
       </section>
 
@@ -228,9 +256,9 @@ export function HomeView({
           <RevealSection className="lg:col-span-6">
             <div className="aspect-[4/3] overflow-hidden border border-border bg-surface">
               <img
-                src="/images/atelier.jpg"
+                src="/images/atelier-craft.jpg"
                 alt={t.home.atelierTitle}
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover transition-transform duration-700 ease-luxury hover:scale-[1.03]"
               />
             </div>
           </RevealSection>

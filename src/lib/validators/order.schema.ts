@@ -25,7 +25,7 @@ export const createOrderSchema = z.object({
   notes: z.string().trim().max(500).optional(),
   currency: z.enum(["EGP", "SAR", "AED"]).default("EGP"),
   locale: z.enum(["ar", "en"]).default("en"),
-  paymentMethod: z.enum(["COD", "CARD", "WHATSAPP"]).default("COD"),
+  paymentMethod: z.enum(["COD", "INSTAPAY", "WHATSAPP"]).default("COD"),
   couponCode: z.string().trim().toUpperCase().optional().or(z.literal("")),
   items: z.array(orderItemInputSchema).min(1, "Order must include at least one item"),
 });

@@ -2,7 +2,7 @@ export type CurrencyCode = "EGP" | "SAR" | "AED";
 export type Locale = "ar" | "en";
 export type AudienceType = "MEN" | "WOMEN" | "UNISEX";
 export type DiscountType = "PERCENT" | "FIXED";
-export type PaymentMethodType = "COD" | "CARD" | "WHATSAPP";
+export type PaymentMethodType = "COD" | "INSTAPAY" | "WHATSAPP" | "CARD";
 export type OrderStatusType =
   | "NEW"
   | "PREPARING"
@@ -45,6 +45,7 @@ export interface StoreSettingsDTO {
   defaultCurrency: CurrencyCode;
   currencyRates: CurrencyRates;
   whatsappNumber: string;
+  instapayHandle: string;
   shippingFees: ShippingFeesByCountry;
   freeShippingMin: number;
   announcementAr: string;

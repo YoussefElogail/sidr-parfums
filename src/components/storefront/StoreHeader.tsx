@@ -3,9 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import { Menu, Search, ShoppingBag } from "lucide-react";
 import { dictionary } from "@/lib/i18n/dictionaries";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { useStoreUI } from "@/store/use-store-ui";
 import type { CurrencyCode } from "@/types/store";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -34,8 +35,16 @@ export function StoreHeader() {
     : 0;
 
   const brandName = locale === "ar" ? settings.brandNameAr : settings.brandNameEn;
+  const freeShippingThreshold = formatCurrency(
+    settings.freeShippingMin || 2000,
+    currency,
+    settings.currencyRates,
+    locale
+  );
   const announcement =
-    locale === "ar" ? settings.announcementAr : settings.announcementEn;
+    locale === "ar"
+      ? `عينة مجانية ٢ مل مع كل طلب • شحن مجاني للطلبات فوق ${freeShippingThreshold}`
+      : `Complimentary 2ml sample with every order • Free shipping over ${freeShippingThreshold}`;
 
   const navLinks = [
     { href: "/shop", label: t.nav.shop },
@@ -46,22 +55,22 @@ export function StoreHeader() {
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-canvas/95 backdrop-blur-md">
+    <header className="sticky top-0 z-40 w-full bg-canvas/98 shadow-[0_1px_0_rgba(20,20,20,0.06)] backdrop-blur-md">
       {/* Top Announcement Bar */}
-      <div className="w-full border-b border-border bg-ink px-4 py-2 text-center text-[10px] font-medium uppercase tracking-[0.16em] text-canvas">
+      <div className="w-full border-b border-border bg-ink px-4 py-2 text-center text-[10px] font-medium uppercase tracking-[0.14em] text-canvas">
         {announcement}
       </div>
 
       {/* Main Header */}
       <div className="border-b border-border">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-1 px-2 sm:px-8">
           {/* Left: Desktop Nav + Mobile Menu Trigger */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-1 lg:gap-6">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="p-1.5 text-ink lg:hidden"
+              className="flex h-11 min-w-[44px] items-center justify-center text-ink hover:text-gold transition-colors lg:hidden"
             >
               <Menu className="h-5 w-5" strokeWidth={1.5} />
             </button>
@@ -74,8 +83,10 @@ export function StoreHeader() {
                     key={link.href}
                     href={link.href}
                     className={cn(
-                      "text-[11px] font-medium uppercase tracking-[0.13em] transition-colors hover:text-gold",
-                      active ? "text-ink underline underline-offset-8 decoration-gold" : "text-ink-muted"
+                      "whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.13em] transition-colors hover:text-gold",
+                      active
+                        ? "text-ink underline underline-offset-8 decoration-gold"
+                        : "text-ink-muted"
                     )}
                   >
                     {link.label}
@@ -88,13 +99,13 @@ export function StoreHeader() {
           {/* Center: Brand Wordmark */}
           <Link
             href="/"
-            className="font-editorial text-xl sm:text-2xl font-normal tracking-[0.14em] text-ink whitespace-nowrap"
+            className="font-editorial text-base sm:text-2xl font-normal tracking-[0.06em] sm:tracking-[0.14em] text-ink whitespace-nowrap"
           >
             {brandName}
           </Link>
 
           {/* Right: Currency, Language, Search, Cart */}
-          <div className="flex items-center gap-3 sm:gap-5">
+          <div className="flex items-center gap-0.5 sm:gap-4">
             {/* Currency Switcher */}
             <div className="hidden sm:flex items-center border border-border">
               {CURRENCIES.map((cur) => (
@@ -118,7 +129,7 @@ export function StoreHeader() {
             <button
               type="button"
               onClick={() => setLocale(locale === "en" ? "ar" : "en")}
-              className="text-[11px] font-medium tracking-[0.12em] text-ink hover:text-gold transition-colors"
+              className="flex h-11 shrink-0 items-center px-1.5 sm:px-2 text-[10px] sm:text-[11px] font-medium tracking-[0.06em] text-ink whitespace-nowrap hover:text-gold transition-colors"
             >
               {locale === "en" ? "EN | عربي" : "عربي | EN"}
             </button>
@@ -128,7 +139,7 @@ export function StoreHeader() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label={t.nav.searchTitle}
-              className="p-1 text-ink hover:text-gold transition-colors"
+              className="flex h-11 min-w-[44px] items-center justify-center text-ink hover:text-gold transition-colors"
             >
               <Search className="h-[18px] w-[18px]" strokeWidth={1.5} />
             </button>
@@ -138,12 +149,18 @@ export function StoreHeader() {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={t.cart.title}
-              className="relative flex items-center gap-1.5 p-1 text-ink hover:text-gold transition-colors"
+              className="relative flex h-11 min-w-[44px] items-center justify-center gap-1.5 px-1.5 text-ink hover:text-gold transition-colors"
             >
               <ShoppingBag className="h-[18px] w-[18px]" strokeWidth={1.5} />
-              <span className="inline-flex h-4 min-w-[16px] items-center justify-center bg-ink px-1 text-[10px] font-medium text-canvas">
+              <motion.span
+                key={totalCount}
+                initial={{ scale: 0.75 }}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 360, damping: 20 }}
+                className="inline-flex h-4 min-w-[16px] items-center justify-center bg-ink px-1 text-[10px] font-medium text-canvas"
+              >
                 {totalCount}
-              </span>
+              </motion.span>
             </button>
           </div>
         </div>
@@ -180,7 +197,7 @@ export function StoreHeader() {
             <div className="space-y-4 pt-6">
               <div>
                 <p className="mb-2 text-[10px] uppercase tracking-[0.14em] text-ink-muted">
-                  Currency
+                  {locale === "ar" ? "العملة" : "Currency"}
                 </p>
                 <div className="grid grid-cols-3 border border-border">
                   {CURRENCIES.map((cur) => (
@@ -189,7 +206,7 @@ export function StoreHeader() {
                       type="button"
                       onClick={() => setCurrency(cur)}
                       className={cn(
-                        "py-2 text-[11px] font-medium tracking-[0.1em]",
+                        "py-2.5 text-[11px] font-medium tracking-[0.1em]",
                         currency === cur
                           ? "bg-ink text-canvas"
                           : "bg-canvas text-ink-muted"
@@ -204,7 +221,7 @@ export function StoreHeader() {
               <button
                 type="button"
                 onClick={() => setLocale(locale === "en" ? "ar" : "en")}
-                className="w-full border border-ink py-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-ink"
+                className="w-full border border-ink py-3 text-[11px] font-medium uppercase tracking-[0.14em] text-ink"
               >
                 {locale === "en" ? "التبديل إلى العربية" : "Switch to English"}
               </button>

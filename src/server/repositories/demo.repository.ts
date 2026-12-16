@@ -120,9 +120,8 @@ async function withSerializedWrite<T>(
   return result;
 }
 
-function getMinPrice(product: ProductDTO): number {
-  if (!product.variants.length) return 0;
-  return Math.min(...product.variants.map((v) => v.price));
+function getDefaultPrice(product: ProductDTO): number {
+  return product.variants[0]?.price ?? 0;
 }
 
 function collectProductNotes(product: ProductDTO): string[] {
@@ -141,8 +140,13 @@ function collectProductNotes(product: ProductDTO): string[] {
 }
 
 export class DemoStoreRepository implements StoreRepository {
-  async getSettings(): Promise<StoreSettingsDTO> {
-    return structuredClone(loadState().settings);
+    async getSettings(): Promise<StoreSettingsDTO> {
+    const settings = loadState().settings;
+    return structuredClone({
+      ...settings,
+      instapayHandle:
+        settings.instapayHandle ?? DEFAULT_STORE_SETTINGS.instapayHandle,
+    });
   }
 
   async updateSettings(
@@ -207,11 +211,11 @@ export class DemoStoreRepository implements StoreRepository {
     }
 
     if (params.minPrice !== undefined) {
-      list = list.filter((p) => getMinPrice(p) >= params.minPrice!);
+      list = list.filter((p) => getDefaultPrice(p) >= params.minPrice!);
     }
 
     if (params.maxPrice !== undefined) {
-      list = list.filter((p) => getMinPrice(p) <= params.maxPrice!);
+      list = list.filter((p) => getDefaultPrice(p) <= params.maxPrice!);
     }
 
     if (params.search) {
@@ -228,10 +232,14 @@ export class DemoStoreRepository implements StoreRepository {
 
     switch (params.sort) {
       case "price-asc":
-        list = [...list].sort((a, b) => getMinPrice(a) - getMinPrice(b));
+        list = [...list].sort(
+          (a, b) => getDefaultPrice(a) - getDefaultPrice(b)
+        );
         break;
       case "price-desc":
-        list = [...list].sort((a, b) => getMinPrice(b) - getMinPrice(a));
+        list = [...list].sort(
+          (a, b) => getDefaultPrice(b) - getDefaultPrice(a)
+        );
         break;
       case "newest":
         list = [...list].sort(

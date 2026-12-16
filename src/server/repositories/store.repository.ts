@@ -5,6 +5,7 @@ import type {
   OrderDTO,
   OrderQueryParams,
   OrderStatusType,
+  PaymentMethodType,
   ProductDTO,
   ProductQueryParams,
   StoreSettingsDTO,
@@ -60,7 +61,7 @@ export interface CreateOrderRecordInput {
   address: string;
   notes: string | null;
   currency: "EGP" | "SAR" | "AED";
-  paymentMethod: "COD" | "CARD" | "WHATSAPP";
+  paymentMethod: PaymentMethodType;
   subtotal: number;
   shippingFee: number;
   discountAmount: number;
